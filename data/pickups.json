@@ -731,5 +731,72 @@
         "description": "Doorstep pickup scheduled for 2026-11-11 (10:00 AM – 01:00 PM) from India to United Kingdom (Parcel, 2.5 kg)."
       }
     ]
+  },
+  {
+    "pickupRef": "TRISYS-PKP-234F00",
+    "requestType": "pickup_booking",
+    "createdAt": "2026-11-26T05:09:33.720233+00:00",
+    "updatedAt": "2026-11-26T05:09:33.720233+00:00",
+    "status": "Scheduled — Pending Courier Assignment",
+    "senderName": "riya",
+    "senderPhone": "7868686855",
+    "senderEmail": "pharmayushmedia@gmail.com",
+    "pickupAddress": "B-14 Sector 62, Noida, UP",
+    "pickupDate": "2026-11-26",
+    "pickupTimeSlot": "02:00 PM - 05:00 PM",
+    "originCountry": "India",
+    "destCountry": "United Kingdom",
+    "packageType": "medicine",
+    "packageTypeLabel": "Medicine",
+    "weight": 0.7,
+    "weightUnit": "lb",
+    "actualWeightKg": 0.32,
+    "volumetricWeightKg": null,
+    "chargeableWeightKg": 0.32,
+    "dimensionsCm": null,
+    "specialInstructions": "3 boxes",
+    "estimatedDelivery": "3–5 Business Days after pickup & export customs clearance",
+    "events": [
+      {
+        "timestamp": "2026-11-26T05:09:33.720233+00:00",
+        "status": "Scheduled — Pending Courier Assignment",
+        "location": "B-14 Sector 62, Noida, UP",
+        "description": "Doorstep pickup scheduled for 2026-11-26 (02:00 PM - 05:00 PM) from India to United Kingdom (Medicine, 0.7 lb)."
+      }
+    ]
+  },
+  {
+    "pickupRef": "TRISYS-PKP-3C81A5",
+    "requestType": "pickup_booking",
+    "createdAt": "2026-12-04T08:37:57.483064+00:00",
+    "updatedAt": "2026-12-04T08:37:57.483064+00:00",
+    "status": "Scheduled — Pending Courier Assignment",
+    "senderName": "anusha",
+    "senderPhone": "5537547768",
+    "senderEmail": "anusha@gmail.com",
+    "pickupAddress": "ran987 yamuna nagar bngalore",
+    "pickupDate": "2026-10-28",
+    "pickupTimeSlot": "10:00 AM – 01:00 PM",
+    "originCountry": "India",
+    "destCountry": "United States",
+    "packageType": "parcel",
+    "packageTypeLabel": "Parcel",
+    "weight": 2.0,
+    "weightUnit": "kg",
+    "actualWeightKg": 2.0,
+    "volumetricWeightKg": null,
+    "chargeableWeightKg": 2.0,
+    "dimensionsCm": null,
+    "specialInstructions": "",
+    "estimatedDelivery": "3–5 Business Days after pickup & export customs clearance",
+    "events": [
+      {
+        "timestamp": "2026-12-04T08:37:57.483064+00:00",
+        "status": "Scheduled — Pending Courier Assignment",
+        "location": "ran987 yamuna nagar bngalore",
+        "description": "Doorstep pickup scheduled for 2026-10-28 (10:00 AM – 01:00 PM) from India to United States (Parcel, 2 kg)."
+      }
+    ],
+    "customerUserId": "TRISYS-USR-095E61"
   }
 ]

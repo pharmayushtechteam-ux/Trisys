@@ -1,0 +1,45 @@
+[
+  {
+    "id": "TRISYS-USR-14452C",
+    "name": "riya",
+    "email": "pharmayushtechteam@gmail.com",
+    "phone": "9988776655",
+    "accountType": "Customer",
+    "passwordSalt": "445af155e0d7bc9a62471e2fad1d7c38",
+    "passwordHash": "e72ebaadb7e6c61c8033a5ff91d6bc11aa90c2678706421e26ff48fb62b5a07d",
+    "createdAt": "2026-11-25T12:05:18.817111+00:00"
+  },
+  {
+    "id": "TRISYS-USR-A79EC7",
+    "name": "riyas",
+    "email": "riyas@gmail.com",
+    "phone": "+917559963966",
+    "accountType": "Customer",
+    "passwordSalt": "e8828f68fdadaab5e829fed11d75bf8f",
+    "passwordHash": "f952576247b77a8c704ad930fb0f6555e188d7c554ba6fdd3c0a7e01c7596d9b",
+    "createdAt": "2026-12-03T09:23:35.050270+00:00"
+  },
+  {
+    "id": "TRISYS-USR-095E61",
+    "name": "anusha",
+    "email": "anusha@gmail.com",
+    "phone": "8678685678",
+    "accountType": "Customer",
+    "passwordSalt": "f2f3e3fdfe5a26647bee5c56b000a0c5",
+    "passwordHash": "edb4a777c72fedad4b5c4daf9d2ab2feb536c7972b9195fa3c0acd275855cef7",
+    "createdAt": "2026-12-03T09:54:21.211843+00:00",
+    "lastRoute": "India ➔ United States",
+    "lastActivityAt": "2026-12-04T08:37:57.483064+00:00",
+    "status": "Active"
+  },
+  {
+    "id": "TRISYS-USR-5D07F1",
+    "name": "afra",
+    "email": "afra@gmail.com",
+    "phone": "8678685678",
+    "accountType": "Customer",
+    "passwordSalt": "038918069f4acb0db48b1d7c67c44466",
+    "passwordHash": "285683a5808e26abdaec79429d5d87f19fb5c7cc7b56a8da2d3379fe0ecf13f3",
+    "createdAt": "2026-12-03T10:00:45.654168+00:00"
+  }
+]

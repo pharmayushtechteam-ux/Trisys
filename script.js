@@ -340,113 +340,111 @@ function getSharedSiteFooterCardHtml() {
   return `
     <div class="footer-card">
 
-      <!-- Top Multi-Column Grid -->
+      <!-- Band 1: Ruby Red Worldwide Shipping Banner -->
+      <div class="footer-promo-band" role="region" aria-label="Worldwide Shipping Promotion">
+        <div class="footer-promo-left">
+          <div class="footer-promo-globe" aria-hidden="true">
+            <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9.5"></circle>
+              <line stroke-linecap="round" x1="2.5" x2="21.5" y1="12" y2="12"></line>
+              <ellipse cx="12" cy="12" rx="4.5" ry="9.5"></ellipse>
+              <path d="M4.5 7.2C6.8 8.6 9.3 9.3 12 9.3C14.7 9.3 17.2 8.6 19.5 7.2" stroke-linecap="round"></path>
+              <path d="M4.5 16.8C6.8 15.4 9.3 14.7 12 14.7C14.7 14.7 17.2 15.4 19.5 16.8" stroke-linecap="round"></path>
+            </svg>
+          </div>
+          <span class="footer-promo-divider" aria-hidden="true"></span>
+          <div class="footer-promo-text">
+            <h2 class="footer-promo-title">Ship to 200+ Countries Worldwide</h2>
+            <p class="footer-promo-sub">
+              <span>Competitive rates</span>
+              <span aria-hidden="true">•</span>
+              <span>Door-to-Door Delivery</span>
+              <span aria-hidden="true">•</span>
+              <span>Customs Support</span>
+            </p>
+          </div>
+        </div>
+        <button type="button" class="footer-promo-btn" onclick="openCountriesModal()">
+          <span>View Countries</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </div>
+
+      <!-- Band 2: Clean White 5-Column Navigation Grid -->
       <div class="footer-main">
 
-        <!-- Column 1: Brand Overview & Direct Contact -->
+        <!-- Column 1: Brand Overview & Direct Support -->
         <div class="footer-brand-col">
           <a href="/" class="footer-logo" title="TRISYS EXPRESS">
             <img src="/assets/trisys_logo_transparent.png" alt="TRISYS EXPRESS" class="footer-logo-img">
           </a>
           <p class="footer-desc">
-            Fast, safe, and compliant door-to-door international shipping from India to 200+ countries worldwide. Trusted for documents, personal parcels, prescription medicines, and commercial cargo.
+            International courier services from India for documents, parcels, medicines and commercial cargo.
           </p>
 
-          <div class="footer-trust-badges" aria-label="Service highlights">
-            <span class="footer-trust-pill">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M8 1.5L2.5 4v4.2c0 3.4 2.3 6.5 5.5 7.3 3.2-.8 5.5-3.9 5.5-7.3V4L8 1.5Z" stroke-width="1.5" stroke-linejoin="round"/><path d="M5.5 8l1.8 1.8L10.8 6.3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              Customs Cleared
-            </span>
-            <span class="footer-trust-pill">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="6" stroke-width="1.5"/><path d="M8 4.5V8l2.5 1.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              3–5 Days Express
-            </span>
-            <span class="footer-trust-pill">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M8 1.5a5 5 0 0 0-5 5c0 3.5 5 8 5 8s5-4.5 5-8a5 5 0 0 0-5-5Z" stroke-width="1.5"/><circle cx="8" cy="6.5" r="1.6" stroke-width="1.4"/></svg>
-              Free Doorstep Pickup
-            </span>
-          </div>
-
-          <div class="footer-contact-row">
-            <a href="tel:+911800000000" class="footer-contact-chip">
-              <span class="footer-chip-icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor"><path d="M3.5 4.5A1.5 1.5 0 0 1 5 3h2.2a1 1 0 0 1 .95.68l.85 2.55a1 1 0 0 1-.27 1.04L7.3 8.7a11.05 11.05 0 0 0 4 4l1.43-1.43a1 1 0 0 1 1.04-.27l2.55.85a1 1 0 0 1 .68.95V15a1.5 1.5 0 0 1-1.5 1.5A13 13 0 0 1 3.5 4.5Z" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="footer-chip-text">
-                <small>24/7 Toll-Free</small>
-                <strong>1800-000-0000</strong>
-              </span>
+          <div class="footer-contact-inline">
+            <a href="tel:+911800000000" class="footer-inline-action">
+              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3.5 4.5A1.5 1.5 0 0 1 5 3h2.2a1 1 0 0 1 .95.68l.85 2.55a1 1 0 0 1-.27 1.04L7.3 8.7a11.05 11.05 0 0 0 4 4l1.43-1.43a1 1 0 0 1 1.04-.27l2.55.85a1 1 0 0 1 .68.95V15a1.5 1.5 0 0 1-1.5 1.5A13 13 0 0 1 3.5 4.5Z"/></svg>
+              <span>Call Support</span>
             </a>
-
-            <a href="mailto:support@trisysexpress.com" class="footer-contact-chip">
-              <span class="footer-chip-icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor"><rect x="2.5" y="4.5" width="15" height="11" rx="2" stroke-width="1.6"/><path d="M3 5.5l7 5 7-5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="footer-chip-text">
-                <small>Email Support</small>
-                <strong>support@trisysexpress.com</strong>
-              </span>
+            <span class="footer-inline-sep" aria-hidden="true"></span>
+            <a href="mailto:support@trisysexpress.com" class="footer-inline-action">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M3 5.5l7 5 7-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Email Support</span>
             </a>
           </div>
         </div>
 
         <!-- Column 2: Ship & Track -->
         <nav class="footer-nav-col" aria-label="Ship and Track links">
-          <h3 class="footer-col-title">Ship &amp; Track</h3>
+          <h3 class="footer-col-title">SHIP &amp; TRACK</h3>
           <ul class="footer-link-list">
             <li><a href="/quote" class="footer-link">Get Instant Quote</a></li>
             <li><a href="/schedule-pickup" class="footer-link">Schedule Pickup</a></li>
-            <li><a href="/track" class="footer-link">Track Shipment</a></li>
-            <li><a href="/rates" class="footer-link">Find International Rates</a></li>
-            <li><a href="#countries" class="footer-link" onclick="event.preventDefault(); openCountriesModal()">200+ Countries Served</a></li>
+            <li><a href="/track" class="footer-link footer-link-accent">Track Shipment</a></li>
+            <li><a href="/rates" class="footer-link">International Rates</a></li>
           </ul>
         </nav>
 
-        <!-- Column 3: Shipping Services -->
+        <!-- Column 3: Our Services -->
         <nav class="footer-nav-col" aria-label="Shipping Services links">
-          <h3 class="footer-col-title">Our Services</h3>
+          <h3 class="footer-col-title">OUR SERVICES</h3>
           <ul class="footer-link-list">
             <li><a href="/document-courier" class="footer-link">Document Courier</a></li>
             <li><a href="/parcel-shipping" class="footer-link">Parcel Shipping</a></li>
-            <li>
-              <a href="/medicine-courier" class="footer-link">
-                Medicine Courier
-                <span class="footer-mini-badge">Rx</span>
-              </a>
-            </li>
+            <li><a href="/medicine-courier" class="footer-link">Medicine Courier</a></li>
             <li><a href="/ecommerce-logistics" class="footer-link">E-commerce Logistics</a></li>
             <li><a href="/bulk-commercial" class="footer-link">Bulk &amp; Commercial</a></li>
           </ul>
         </nav>
 
-        <!-- Column 4: Business Solutions -->
+        <!-- Column 4: For Business -->
         <nav class="footer-nav-col" aria-label="Business Solutions links">
-          <h3 class="footer-col-title">For Business</h3>
+          <h3 class="footer-col-title">FOR BUSINESS</h3>
           <ul class="footer-link-list">
             <li><a href="/business/volume-discounts" class="footer-link" data-footer-biz="volume-discounts">Volume Discounts</a></li>
             <li><a href="/business/ecommerce-integrations" class="footer-link" data-footer-biz="ecommerce-integrations">E-commerce Integrations</a></li>
             <li><a href="/business/account-manager" class="footer-link" data-footer-biz="account-manager">Dedicated Account Manager</a></li>
-            <li><a href="/business/credit-billing" class="footer-link" data-footer-biz="credit-billing">Credit &amp; Monthly Billing</a></li>
             <li><a href="/business/register" class="footer-link footer-link-accent" data-footer-biz="register">Open Business Account →</a></li>
           </ul>
         </nav>
 
-        <!-- Column 5: Help & Support -->
+        <!-- Column 5: Help & Compliance -->
         <nav class="footer-nav-col" aria-label="Help and Support links">
-          <h3 class="footer-col-title">Help &amp; Compliance</h3>
+          <h3 class="footer-col-title">HELP &amp; COMPLIANCE</h3>
           <ul class="footer-link-list">
             <li><a href="/help/faqs" class="footer-link" data-footer-help="faqs">Frequently Asked Questions</a></li>
             <li><a href="/help/customs-documents" class="footer-link" data-footer-help="customs">Customs &amp; KYC Guide</a></li>
-            <li><a href="/help/contact-support" class="footer-link" data-footer-help="contact">24/7 Customer Support</a></li>
+            <li><a href="/help/contact-support" class="footer-link" data-footer-help="contact">Customer Support</a></li>
             <li><a href="https://wa.me/911800000000" target="_blank" rel="noopener" class="footer-link">WhatsApp Live Desk</a></li>
           </ul>
         </nav>
 
       </div>
 
-      <!-- Middle Strip: Popular Shipping Corridors -->
+      <!-- Band 3: Popular Shipping Destinations -->
       <div class="footer-corridors">
-        <span class="footer-corridors-label">Popular Shipping Corridors from India:</span>
+        <span class="footer-corridors-label">Popular Shipping Destinations</span>
         <div class="footer-corridors-tags">
           <a href="/quote?to=United%20States" class="corridor-tag">United States</a>
           <a href="/quote?to=United%20Kingdom" class="corridor-tag">United Kingdom</a>
@@ -455,25 +453,21 @@ function getSharedSiteFooterCardHtml() {
           <a href="/quote?to=Australia" class="corridor-tag">Australia</a>
           <a href="/quote?to=Germany" class="corridor-tag">Germany</a>
           <a href="/quote?to=Singapore" class="corridor-tag">Singapore</a>
-          <button type="button" class="corridor-tag corridor-tag-more" onclick="openCountriesModal()">View All 200+ →</button>
         </div>
       </div>
 
-      <!-- Bottom Bar: Copyright, Trust Note & Quick Legal Links -->
+      <!-- Band 4: Dark Charcoal Copyright & Legal Bar -->
       <div class="footer-bottom">
         <p class="footer-copy">
-          &copy; <span id="footerCurrentYear">${currentYear}</span> <strong>Trisys Express</strong>. All rights reserved. Door-to-door international courier from India.
+          &copy; <span id="footerCurrentYear">${currentYear}</span> <strong>Trisys Express</strong>
         </p>
         <div class="footer-bottom-links">
-          <a href="/help/customs-documents" class="footer-bottom-link" data-footer-help="customs">Customs &amp; Restricted Items</a>
-          <span class="footer-dot" aria-hidden="true">•</span>
           <a href="/help/faqs" class="footer-bottom-link" data-footer-help="faqs">Terms of Carriage</a>
           <span class="footer-dot" aria-hidden="true">•</span>
           <a href="/help/contact-support" class="footer-bottom-link" data-footer-help="contact">Privacy &amp; KYC Policy</a>
           <span class="footer-dot" aria-hidden="true">•</span>
           <a href="#top" class="footer-back-top" onclick="event.preventDefault(); scrollToTopSmoothly();" aria-label="Back to top">
-            Back to Top
-            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M7 11V3M7 3L3.5 6.5M7 3L10.5 6.5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Back to Top ↑
           </a>
         </div>
       </div>
@@ -1638,6 +1632,152 @@ function getShareablePageUrl() {
   return `${baseOrigin}${pathAndSearch}`;
 }
 
+const ADMIN_ACCESS_CACHE_KEY = 'trisys_admin_access_cfg_v1';
+
+function getCachedAdminAccessConfig() {
+  try {
+    const raw = localStorage.getItem(ADMIN_ACCESS_CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function showAdminAccessOverlay(id, title, message, showHomeBtn = false) {
+  let overlay = document.getElementById(id);
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = id;
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.88);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px;';
+    document.body.appendChild(overlay);
+  }
+  overlay.innerHTML = `
+    <div style="max-width:480px;width:100%;background:#FFFFFF;border-radius:16px;padding:32px;text-align:center;box-shadow:0 24px 48px rgba(0,0,0,0.3);">
+      <div style="width:52px;height:52px;border-radius:50%;background:#FEF2F2;color:#DC2626;display:inline-flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:14px;">🔒</div>
+      <h2 style="font-size:20px;font-weight:800;color:#0F172A;margin:0 0 10px 0;">${escapeHtml(title)}</h2>
+      <p style="font-size:14px;color:#475569;line-height:1.55;margin:0 0 20px 0;">${escapeHtml(message)}</p>
+      ${showHomeBtn ? `<a href="/" style="display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 20px;background:#EA1D25;color:#FFFFFF;border-radius:8px;font-weight:700;font-size:13.5px;text-decoration:none;">Return to Home</a>` : ''}
+    </div>
+  `;
+}
+
+function removeAdminAccessOverlay(id) {
+  const el = document.getElementById(id);
+  if (el) el.remove();
+}
+
+function applyAdminAccessControls(configData) {
+  if (!configData || typeof configData !== 'object') return;
+  const pathname = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return;
+
+  appState.adminConfig = configData;
+  try {
+    localStorage.setItem(ADMIN_ACCESS_CACHE_KEY, JSON.stringify({
+      maintenanceMode: Boolean(configData.maintenanceMode),
+      accessControl: configData.accessControl || {},
+      cmsPages: configData.cmsPages || [],
+      disabledCountries: configData.disabledCountries || []
+    }));
+  } catch (_) {}
+
+  // 1. Maintenance mode check
+  if (configData.maintenanceMode) {
+    showAdminAccessOverlay(
+      'trisysMaintenanceOverlay',
+      'Scheduled Maintenance in Progress',
+      'The Trisys Express customer portal is temporarily paused by the administrator for maintenance. Please check back shortly.',
+      false
+    );
+    return;
+  } else {
+    removeAdminAccessOverlay('trisysMaintenanceOverlay');
+  }
+
+  // 2. CMS Page Published / Unpublished access control
+  const cmsPages = Array.isArray(configData.cmsPages) ? configData.cmsPages : [];
+  const matchedPage = cmsPages.find(p => {
+    const slug = String(p.slug || '').replace(/\/+$/, '').toLowerCase() || '/';
+    return slug === pathname || (slug !== '/' && pathname.startsWith(slug + '/'));
+  });
+  if (matchedPage && String(matchedPage.status || 'Published').toLowerCase() !== 'published') {
+    showAdminAccessOverlay(
+      'trisysCmsBlockedOverlay',
+      `${matchedPage.title || 'Page'} Temporarily Unavailable`,
+      'This section has been temporarily disabled by the Trisys Express administrator. Please return to the home page or contact support.',
+      pathname !== '/'
+    );
+  } else {
+    removeAdminAccessOverlay('trisysCmsBlockedOverlay');
+  }
+
+  // 3. Re-evaluate navbar lock & guest access when Admin changes requireLoginForInnerPages
+  const requireLogin = configData.accessControl?.requireLoginForInnerPages !== false;
+  if (typeof renderAuthNavbarState === 'function') {
+    renderAuthNavbarState();
+  }
+  if (!requireLogin) {
+    applyNavbarAuthLockState(true);
+  } else if (!getStoredAuthUser() && !isPublicGuestRoute(window.location.pathname)) {
+    enforceCustomerAuthGate();
+  }
+}
+
+async function verifyCustomerSessionWithServer() {
+  const user = getStoredAuthUser();
+  if (!user || !user.email) return;
+  try {
+    const qs = new URLSearchParams({ email: user.email, id: user.id || '' });
+    const res = await fetch(`/api/auth/session?${qs.toString()}`, {
+      headers: getCustomerAuthHeaders(false)
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data && data.ok) {
+      if (!data.valid) {
+        saveAuthUser(null);
+        const msg = data.reason || 'Your account access has been restricted by the administrator.';
+        showToast(msg);
+        if (!isPublicGuestRoute(window.location.pathname)) {
+          setTimeout(() => {
+            window.location.href = `/login?reason=access_restricted&msg=${encodeURIComponent(msg)}`;
+          }, 900);
+        }
+      } else if (data.user) {
+        // Keep local user profile synced with any Admin edits (name, phone, status)
+        const merged = { ...user, ...data.user };
+        if (JSON.stringify(merged) !== JSON.stringify(user)) {
+          saveAuthUser(merged);
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+function initCustomerAdminSyncListener() {
+  const handleAdminUpdate = () => {
+    fetchBackendRuntimeConfig();
+    verifyCustomerSessionWithServer();
+    if (typeof window.refreshCustomerPortalTasks === 'function') {
+      window.refreshCustomerPortalTasks();
+    }
+  };
+  if ('BroadcastChannel' in window) {
+    try {
+      const bc = new BroadcastChannel('trisys_sync_channel');
+      bc.onmessage = (event) => {
+        if (event.data && event.data.type === 'ADMIN_ACCESS_UPDATE') {
+          handleAdminUpdate();
+        }
+      };
+    } catch (_) {}
+  }
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'trisys_last_admin_event' && e.newValue) {
+      handleAdminUpdate();
+    }
+  });
+}
+
 async function fetchBackendRuntimeConfig() {
   try {
     const res = await fetch('/api/config');
@@ -1648,6 +1788,7 @@ async function fetchBackendRuntimeConfig() {
       }
       appState.carrierRateApiConfigured = Boolean(data.carrierRateApiConfigured);
       appState.carrierTrackingApiConfigured = Boolean(data.carrierTrackingApiConfigured);
+      applyAdminAccessControls(data);
       const shareInput = document.getElementById('shareUrlInput');
       if (shareInput) shareInput.value = getShareablePageUrl();
     }
@@ -3564,6 +3705,62 @@ function renderDedicatedTrackPage() {
   if (awbParam) {
     lookupTrackingStatus(awbParam);
   }
+  loadCustomerQuickTrackStrip(awbParam);
+}
+
+async function loadCustomerQuickTrackStrip(activeAwb) {
+  const strip = document.getElementById('customerQuickTrackStrip');
+  const user = getStoredAuthUser();
+  if (!strip || !user || (!user.email && !user.id)) return;
+
+  try {
+    const qs = new URLSearchParams();
+    if (user.email) qs.set('email', user.email);
+    if (user.id) qs.set('userId', user.id);
+    const resp = await fetch(`/api/customer/shipments?${qs.toString()}`);
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data || !data.ok || !Array.isArray(data.shipments) || data.shipments.length === 0) {
+      strip.hidden = true;
+      return;
+    }
+
+    const chipsHtml = data.shipments.slice(0, 8).map(s => {
+      const trk = s.trackingNo || '';
+      const isSelected = activeAwb && trk.toUpperCase() === activeAwb.toUpperCase();
+      return `
+        <button type="button" class="track-chip-btn${isSelected ? ' active' : ''}" onclick="selectQuickTrackAwb('${escapeHtml(trk)}')">
+          <strong>${escapeHtml(trk)}</strong>
+          <span>${escapeHtml(s.toCountry || 'International')} • ${escapeHtml(s.status || 'Booked')}</span>
+        </button>
+      `;
+    }).join('');
+
+    strip.innerHTML = `
+      <div class="track-strip-head">
+        <span>Your Linked Shipments (${data.shipments.length}) — click to view live tracking:</span>
+        <a href="/account" class="track-strip-portal-link">Open Customer Portal →</a>
+      </div>
+      <div class="track-chip-list">${chipsHtml}</div>
+    `;
+    strip.hidden = false;
+
+    // Auto-load the latest shipment if no AWB was passed in URL
+    if (!activeAwb && data.shipments[0]?.trackingNo) {
+      selectQuickTrackAwb(data.shipments[0].trackingNo);
+    }
+  } catch (_) {
+    // Non-blocking
+  }
+}
+
+function selectQuickTrackAwb(awb) {
+  const input = document.getElementById('trackingInput');
+  if (input) input.value = awb;
+  document.querySelectorAll('#customerQuickTrackStrip .track-chip-btn').forEach(btn => {
+    const code = btn.querySelector('strong')?.textContent || '';
+    btn.classList.toggle('active', code.toUpperCase() === String(awb).toUpperCase());
+  });
+  lookupTrackingStatus(awb);
 }
 
 async function lookupTrackingStatus(optionalAwb) {
@@ -4218,12 +4415,39 @@ async function renderDedicatedRatesPage(fromUserAction = false) {
           </div>
         `;
       }
+      const statusBanner = document.getElementById('ratesApiStatusBanner');
+      const statusBannerTitle = document.getElementById('ratesApiStatusTitle');
+      if (statusBanner) {
+        statusBanner.style.background = '#ecfdf5';
+        statusBanner.style.borderColor = '#a7f3d0';
+        statusBanner.style.color = '#065f46';
+      }
+      if (statusBannerTitle) {
+        statusBannerTitle.style.color = '#047857';
+        statusBannerTitle.textContent = '✓ Live Rates & Route Verified';
+      }
       if (statusBannerText && data.statusMessage) {
         statusBannerText.textContent = data.statusMessage;
       }
-    } else if (data && data.error && errEl) {
-      errEl.hidden = false;
-      errEl.textContent = data.error;
+    } else if (data && data.error) {
+      if (errEl) {
+        errEl.hidden = false;
+        errEl.textContent = data.error;
+      }
+      const statusBanner = document.getElementById('ratesApiStatusBanner');
+      const statusBannerTitle = document.getElementById('ratesApiStatusTitle');
+      if (statusBanner) {
+        statusBanner.style.background = '#fff5f5';
+        statusBanner.style.borderColor = '#fecaca';
+        statusBanner.style.color = '#991b1b';
+      }
+      if (statusBannerTitle) {
+        statusBannerTitle.style.color = 'var(--primary-red)';
+        statusBannerTitle.textContent = 'Rate Verification Notice';
+      }
+      if (statusBannerText) {
+        statusBannerText.textContent = data.error;
+      }
     }
   } catch (_) {
     // Non-blocking fallback
@@ -5472,7 +5696,24 @@ async function updateAdminSubmissionStatus(refId) {
 }
 
 const AUTH_STORAGE_KEY = 'trisys_auth_user_v1';
+const AUTH_TOKEN_STORAGE_KEY = 'trisys_auth_token_v1';
 let currentAuthMode = 'login';
+
+function getStoredAuthToken() {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function getCustomerAuthHeaders(includeJson = false) {
+  const h = {};
+  if (includeJson) h['Content-Type'] = 'application/json';
+  const tok = getStoredAuthToken();
+  if (tok) h['Authorization'] = `Bearer ${tok}`;
+  return h;
+}
 
 function getStoredAuthUser() {
   try {
@@ -5485,12 +5726,16 @@ function getStoredAuthUser() {
   }
 }
 
-function saveAuthUser(user) {
+function saveAuthUser(user, token) {
   try {
     if (user) {
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
+      if (typeof token === 'string' && token) {
+        localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      }
     } else {
       localStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
     }
   } catch (e) {
     // Ignore storage quota / privacy mode errors
@@ -5511,7 +5756,20 @@ function redirectToLoginForGate(targetUrl) {
   window.location.href = `/login?${nextParam}reason=login_required`;
 }
 
+function isLoginRequiredByAdmin() {
+  const liveCfg = appState.adminConfig?.accessControl;
+  if (liveCfg && typeof liveCfg.requireLoginForInnerPages === 'boolean') {
+    return liveCfg.requireLoginForInnerPages;
+  }
+  const cached = getCachedAdminAccessConfig();
+  if (cached?.accessControl && typeof cached.accessControl.requireLoginForInnerPages === 'boolean') {
+    return cached.accessControl.requireLoginForInnerPages;
+  }
+  return true;
+}
+
 function enforceCustomerAuthGate() {
+  if (!isLoginRequiredByAdmin()) return true;
   if (getStoredAuthUser()) return true;
   if (isPublicGuestRoute(window.location.pathname)) return true;
   const requested = `${window.location.pathname || '/'}${window.location.search || ''}`;
@@ -5525,15 +5783,17 @@ enforceCustomerAuthGate();
 function logoutAuthUser() {
   saveAuthUser(null);
   showToast('You have been logged out.');
-  if (!isPublicGuestRoute(window.location.pathname)) {
+  if (isLoginRequiredByAdmin() && !isPublicGuestRoute(window.location.pathname)) {
     setTimeout(() => { window.location.href = '/'; }, 350);
   }
 }
 
 function initAuthSession() {
+  initCustomerAdminSyncListener();
   if (!enforceCustomerAuthGate()) return;
   renderAuthNavbarState();
   setupNavbarAuthGateListener();
+  verifyCustomerSessionWithServer();
   if (document.body?.dataset?.page === 'auth') {
     initAuthPage();
   }
@@ -5547,7 +5807,7 @@ function setupNavbarAuthGateListener() {
   navbarAuthGateBound = true;
 
   navMenu.addEventListener('click', (e) => {
-    if (getStoredAuthUser()) return;
+    if (!isLoginRequiredByAdmin() || getStoredAuthUser()) return;
     const clickedNav = e.target.closest('.nav-item, .nav-dropdown, .dropdown-link, .dd-footer-link');
     if (!clickedNav) return;
 
@@ -5570,6 +5830,7 @@ function setupNavbarAuthGateListener() {
 function applyNavbarAuthLockState(isLoggedIn) {
   const navMenu = document.getElementById('navMenu');
   if (!navMenu) return;
+  const unlocked = Boolean(isLoggedIn) || !isLoginRequiredByAdmin();
 
   const navTargets = navMenu.querySelectorAll(':scope > .nav-item, :scope > .nav-dropdown');
   navTargets.forEach(el => {
@@ -5579,7 +5840,7 @@ function applyNavbarAuthLockState(isLoggedIn) {
       el.removeAttribute('data-locked');
       return;
     }
-    if (isLoggedIn) {
+    if (unlocked) {
       el.classList.remove('nav-locked');
       el.removeAttribute('data-locked');
       el.removeAttribute('title');
@@ -5667,36 +5928,343 @@ function initAuthPage() {
     if (next && next.startsWith('/') && !next.startsWith('//') && !/^\/(login|signin|signup|register|account)/i.test(next)) {
       return next;
     }
-    return '/';
+    return '/account';
+  }
+
+  let customerPortalShipmentsCache = [];
+
+  function cpStatusBadgeClass(status) {
+    const s = String(status || '').toLowerCase();
+    if (s.includes('deliver') || s.includes('complet')) return 'cp-badge-green';
+    if (s.includes('transit') || s.includes('out for') || s.includes('uplift') || s.includes('customs')) return 'cp-badge-blue';
+    if (s.includes('cancel') || s.includes('return')) return 'cp-badge-red';
+    return 'cp-badge-amber';
+  }
+
+  function renderCustomerShipmentsList(filterText = '') {
+    const listEl = document.getElementById('cpShipmentsList');
+    if (!listEl) return;
+    const q = String(filterText || '').trim().toLowerCase();
+    const items = q
+      ? customerPortalShipmentsCache.filter(s =>
+          (s.trackingNo || '').toLowerCase().includes(q) ||
+          (s.toCountry || '').toLowerCase().includes(q) ||
+          (s.toCity || '').toLowerCase().includes(q) ||
+          (s.fromCity || '').toLowerCase().includes(q) ||
+          (s.carrier || '').toLowerCase().includes(q) ||
+          (s.type || '').toLowerCase().includes(q) ||
+          (s.status || '').toLowerCase().includes(q)
+        )
+      : customerPortalShipmentsCache;
+
+    if (items.length === 0) {
+      listEl.innerHTML = q
+        ? `<div class="cp-empty-state"><p>No shipments matched "<strong>${escapeHtml(q)}</strong>".</p></div>`
+        : `<div class="cp-empty-state">
+            <h3>No shipments linked yet</h3>
+            <p>Once an admin books a shipment under your email or you schedule a pickup, your AWB and live tracking details will appear here automatically.</p>
+            <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:12px;">
+              <a href="/quote" class="btn btn-primary">Get a Shipping Quote</a>
+              <a href="/schedule-pickup" class="btn btn-outline">Schedule Pickup</a>
+            </div>
+          </div>`;
+      return;
+    }
+
+    listEl.innerHTML = items.map(s => {
+      const trk = s.trackingNo || 'N/A';
+      const routeFrom = [s.fromCity, s.fromCountry || 'India'].filter(Boolean).join(', ');
+      const routeTo = [s.toCity, s.toCountry].filter(Boolean).join(', ');
+      const events = Array.isArray(s.events) ? [...s.events].reverse() : [];
+      const timelineHtml = events.length > 0
+        ? events.map((ev, idx) => `
+            <div class="cp-tl-item${idx === 0 ? ' latest' : ''}">
+              <span class="cp-tl-dot" aria-hidden="true"></span>
+              <div class="cp-tl-body">
+                <div class="cp-tl-top">
+                  <strong>${escapeHtml(ev.status || s.status || 'Update')}</strong>
+                  <span class="cp-tl-time">${escapeHtml(ev.timestamp || s.date || '')}</span>
+                </div>
+                ${ev.location ? `<div class="cp-tl-loc">${escapeHtml(ev.location)}</div>` : ''}
+                ${ev.description ? `<p class="cp-tl-desc">${escapeHtml(ev.description)}</p>` : ''}
+              </div>
+            </div>
+          `).join('')
+        : `<p class="cp-tl-empty">Shipment booked — awaiting initial hub scan.</p>`;
+
+      return `
+        <article class="cp-shipment-card">
+          <div class="cp-shipment-top">
+            <div>
+              <div class="cp-awb-row">
+                <span class="cp-awb-code">${escapeHtml(trk)}</span>
+                <button type="button" class="cp-copy-btn" data-copy-awb="${escapeHtml(trk)}">Copy AWB</button>
+                <span class="cp-status-badge ${cpStatusBadgeClass(s.status)}">${escapeHtml(s.status || 'Booked')}</span>
+              </div>
+              <div class="cp-route-line">
+                <span>${escapeHtml(routeFrom)}</span>
+                <span class="cp-route-arrow" aria-hidden="true">→</span>
+                <span>${escapeHtml(routeTo || 'International')}</span>
+              </div>
+            </div>
+            <div class="cp-shipment-actions">
+              <a href="/track?awb=${encodeURIComponent(trk)}" class="btn btn-primary btn-sm">Full Tracking Page →</a>
+            </div>
+          </div>
+
+          <div class="cp-details-grid">
+            <div><span class="cp-detail-label">Shipment Type</span><strong>${escapeHtml(s.type || 'Parcel')}</strong></div>
+            <div><span class="cp-detail-label">Weight</span><strong>${escapeHtml(s.weight || (s.weightKg ? `${s.weightKg} kg` : '—'))}</strong></div>
+            <div><span class="cp-detail-label">Courier Partner</span><strong>${escapeHtml(s.carrier || 'Trisys Express')}</strong></div>
+            <div><span class="cp-detail-label">Freight Amount</span><strong>${s.amountInr ? `₹ ${Number(s.amountInr).toLocaleString('en-IN')}` : '—'}</strong></div>
+            <div><span class="cp-detail-label">Booked Date</span><strong>${escapeHtml(s.date || (s.createdAt || '').slice(0, 10) || '—')}</strong></div>
+            <div><span class="cp-detail-label">Contact</span><strong>${escapeHtml(s.phone || s.email || '—')}</strong></div>
+          </div>
+
+          <div class="cp-tracking-box">
+            <div class="cp-tracking-box-title">Live Tracking Activity (${events.length})</div>
+            <div class="cp-timeline">${timelineHtml}</div>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('[data-copy-awb]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const code = btn.getAttribute('data-copy-awb') || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(() => showToast(`Copied AWB ${code}`)).catch(() => showToast(code));
+        } else {
+          showToast(code);
+        }
+      });
+    });
+  }
+
+  async function loadCustomerPortalShipments(user) {
+    const listEl = document.getElementById('cpShipmentsList');
+    if (!user || (!user.email && !user.id)) return;
+    if (listEl) listEl.innerHTML = '<p class="cp-loading-msg">Loading your shipments &amp; tracking updates...</p>';
+
+    try {
+      const qs = new URLSearchParams();
+      if (user.email) qs.set('email', user.email);
+      if (user.id) qs.set('userId', user.id);
+      const resp = await fetch(`/api/customer/shipments?${qs.toString()}`, {
+        headers: getCustomerAuthHeaders(false)
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data || !data.ok) {
+        if (listEl) listEl.innerHTML = '<div class="cp-empty-state"><p>Could not load shipments right now. Please click Refresh.</p></div>';
+        return;
+      }
+
+      customerPortalShipmentsCache = Array.isArray(data.shipments) ? data.shipments : [];
+      const summary = data.summary || {};
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val ?? 0); };
+      setTxt('cpKpiTotal', summary.total ?? customerPortalShipmentsCache.length);
+      setTxt('cpKpiTransit', summary.inTransit ?? 0);
+      setTxt('cpKpiPending', summary.pending ?? 0);
+      setTxt('cpKpiDelivered', summary.delivered ?? 0);
+
+      const searchInput = document.getElementById('cpShipmentSearch');
+      renderCustomerShipmentsList(searchInput ? searchInput.value : '');
+    } catch (_) {
+      if (listEl) listEl.innerHTML = '<div class="cp-empty-state"><p>Unable to connect to tracking server. Please try again.</p></div>';
+    }
+  }
+
+  async function loadCustomerPortalTasks() {
+    const listEl = document.getElementById('cpTasksList');
+    if (!listEl) return;
+    const tok = getStoredAuthToken();
+    if (!tok) {
+      listEl.innerHTML = '<div class="cp-empty-state"><p>Please sign in again to securely view your assigned tasks.</p></div>';
+      return;
+    }
+    listEl.innerHTML = '<p class="cp-loading-msg">Loading your assigned tasks...</p>';
+    try {
+      const resp = await fetch('/api/customer/tasks', {
+        headers: getCustomerAuthHeaders(false)
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data || !data.ok) {
+        listEl.innerHTML = `<div class="cp-empty-state"><p>${escapeHtml((data && data.error) || 'Unable to load assigned tasks.')}</p></div>`;
+        return;
+      }
+      const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+      const canSubmit = data.customer?.permissions?.canSubmitWork !== false;
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      if (!tasks.length) {
+        listEl.innerHTML = '<div class="cp-empty-state"><p>No tasks have been assigned to your account yet. When an administrator assigns work to you, it will appear here automatically.</p></div>';
+        return;
+      }
+
+      const fmtDmy = (d) => {
+        const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return m ? `${m[3]}/${m[2]}/${m[1]}` : (d || '—');
+      };
+      listEl.innerHTML = tasks.map(t => {
+        const pct = Math.max(0, Math.min(100, Number(t.progressPct) || 0));
+        const isApproved = String(t.status || '').toLowerCase() === 'approved';
+        const isOverdue = t.deadline && t.deadline < todayStr && !isApproved;
+        const statusColor = isApproved ? '#065F46;background:#D1FAE5;' :
+                            t.status === 'Rejected' ? '#991B1B;background:#FEE2E2;' :
+                            t.status === 'Submitted' ? '#1E40AF;background:#DBEAFE;' :
+                            '#92400E;background:#FEF3C7;';
+        return `
+          <article class="cp-shipment-item" style="border:1px solid #E2E8F0; border-radius:12px; padding:18px; margin-bottom:14px; background:#FFFFFF;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
+              <div>
+                <div style="font-size:11.5px; font-weight:700; color:#64748B;">${escapeHtml(t.id)} • Priority: <strong style="color:#0F172A;">${escapeHtml(t.priority || 'Medium')}</strong></div>
+                <h3 style="font-size:16px; font-weight:800; color:#0F172A; margin:3px 0 4px 0;">${escapeHtml(t.title)}</h3>
+                ${t.description ? `<p style="font-size:13px; color:#475569; margin:0; line-height:1.5;">${escapeHtml(t.description)}</p>` : ''}
+              </div>
+              <span style="display:inline-flex; align-items:center; padding:4px 12px; border-radius:999px; font-size:12px; font-weight:700; color:${statusColor}">${escapeHtml(t.status || 'Assigned')}</span>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:16px; font-size:12.5px; color:#475569; margin-bottom:12px;">
+              <span><strong>Start Date:</strong> ${escapeHtml(fmtDmy(t.startDate))}</span>
+              <span style="${isOverdue ? 'color:#DC2626; font-weight:700;' : ''}"><strong>Deadline:</strong> ${escapeHtml(fmtDmy(t.deadline))}${isOverdue ? ' (Overdue)' : ''}</span>
+              <span><strong>Progress:</strong> ${pct}%</span>
+            </div>
+
+            <div style="height:8px; background:#E2E8F0; border-radius:999px; overflow:hidden; margin-bottom:12px;">
+              <div style="height:100%; width:${pct}%; background:${isApproved ? '#10B981' : '#EA1D25'}; transition:width 0.25s ease;"></div>
+            </div>
+
+            ${t.adminFeedback ? `
+              <div style="padding:10px 14px; border-radius:8px; background:${t.status === 'Rejected' ? '#FEF2F2' : '#ECFDF5'}; border:1px solid ${t.status === 'Rejected' ? '#FECACA' : '#A7F3D0'}; color:${t.status === 'Rejected' ? '#991B1B' : '#065F46'}; font-size:12.5px; margin-bottom:12px;">
+                <strong>Admin Feedback:</strong> ${escapeHtml(t.adminFeedback)}
+              </div>
+            ` : ''}
+
+            ${!isApproved && canSubmit ? `
+              <form onsubmit="event.preventDefault(); submitCustomerTaskUpdate('${escapeHtml(t.id)}', 'In Progress');" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px; padding-top:10px; border-top:1px solid #F1F5F9;">
+                <div>
+                  <label style="display:block; font-size:11.5px; font-weight:700; color:#475569; margin-bottom:4px;">Progress (%)</label>
+                  <input type="number" id="cpTaskProg-${escapeHtml(t.id)}" min="0" max="100" value="${pct}" class="standard-input" style="width:100%; height:36px; padding:0 10px;">
+                </div>
+                <div>
+                  <label style="display:block; font-size:11.5px; font-weight:700; color:#475569; margin-bottom:4px;">Deliverable Link / Reference (Optional)</label>
+                  <input type="text" id="cpTaskUrl-${escapeHtml(t.id)}" value="${escapeHtml(t.submissionUrl || '')}" placeholder="Invoice ref, Drive link, or doc ID" class="standard-input" style="width:100%; height:36px; padding:0 10px;">
+                </div>
+                <div style="grid-column:1 / -1;">
+                  <label style="display:block; font-size:11.5px; font-weight:700; color:#475569; margin-bottom:4px;">Work Update / Completion Summary</label>
+                  <textarea id="cpTaskNotes-${escapeHtml(t.id)}" rows="2" class="standard-input" style="width:100%; padding:8px 10px;" placeholder="Describe progress or completed work for admin review...">${escapeHtml(t.submissionNotes || '')}</textarea>
+                </div>
+                <div style="grid-column:1 / -1; display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+                  <button type="submit" class="btn btn-outline" style="height:36px; padding:0 14px; font-size:12.5px;">Save Progress</button>
+                  <button type="button" class="btn btn-primary" style="height:36px; padding:0 16px; font-size:12.5px;" onclick="submitCustomerTaskUpdate('${escapeHtml(t.id)}', 'Submitted')">Submit Completed Work</button>
+                </div>
+              </form>
+            ` : !isApproved ? `<div style="font-size:12px; color:#92400E; background:#FEF3C7; padding:8px 12px; border-radius:8px;">Work submission is currently disabled for your account by the administrator.</div>` : ''}
+          </article>
+        `;
+      }).join('');
+    } catch (_) {
+      listEl.innerHTML = '<div class="cp-empty-state"><p>Unable to load assigned tasks right now.</p></div>';
+    }
+  }
+
+  window.refreshCustomerPortalTasks = loadCustomerPortalTasks;
+  window.submitCustomerTaskUpdate = async function(taskId, targetStatus) {
+    const prog = Number(document.getElementById(`cpTaskProg-${taskId}`)?.value ?? 0);
+    const submissionNotes = (document.getElementById(`cpTaskNotes-${taskId}`)?.value || '').trim();
+    const submissionUrl = (document.getElementById(`cpTaskUrl-${taskId}`)?.value || '').trim();
+    try {
+      const resp = await fetch('/api/customer/tasks/update', {
+        method: 'POST',
+        headers: getCustomerAuthHeaders(true),
+        body: JSON.stringify({
+          taskId,
+          progressPct: prog,
+          status: targetStatus,
+          submissionNotes,
+          submissionUrl
+        })
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data || !data.ok) {
+        showToast((data && data.error) || 'Could not update task.');
+        return;
+      }
+      broadcastCustomerActivity({
+        action: 'task_update',
+        ref: taskId,
+        customer: getStoredAuthUser()?.name || 'Customer',
+        route: `Task ${targetStatus}`,
+        details: `${data.task?.title || taskId} (${data.task?.progressPct || prog}%)`
+      });
+      showToast(data.message || `Task ${taskId} updated!`);
+      loadCustomerPortalTasks();
+    } catch (_) {
+      showToast('Network error updating task.');
+    }
+  };
+
+  const refreshTasksBtn = document.getElementById('cpRefreshTasksBtn');
+  if (refreshTasksBtn) {
+    refreshTasksBtn.addEventListener('click', () => loadCustomerPortalTasks());
   }
 
   function renderSignedInCard() {
     const user = getStoredAuthUser();
-    if (user && signedInView && formsWrapper) {
-      signedInView.hidden = false;
-      formsWrapper.hidden = true;
+    const portalDash = document.getElementById('customerPortalDashboard');
+    const authCard = document.getElementById('authPageCard');
+
+    if (user && portalDash && authCard) {
+      portalDash.hidden = false;
+      authCard.hidden = true;
       const displayName = user.name || user.companyName || user.email.split('@')[0];
       const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('') || 'U';
-      const avEl = document.getElementById('authAccountAvatar');
-      const nameEl = document.getElementById('authAccountName');
-      const emailEl = document.getElementById('authAccountEmail');
-      const metaEl = document.getElementById('authAccountMeta');
+      const avEl = document.getElementById('cpAccountAvatar');
+      const nameEl = document.getElementById('cpAccountName');
+      const emailEl = document.getElementById('cpAccountEmail');
+      const metaEl = document.getElementById('cpAccountMeta');
       if (avEl) avEl.textContent = initials;
       if (nameEl) nameEl.textContent = displayName;
-      if (emailEl) emailEl.textContent = user.email;
+      if (emailEl) emailEl.textContent = `Login ID: ${user.email}`;
       if (metaEl) {
         const badges = [
           `<span class="auth-meta-pill">${escapeHtml(user.accountType || 'Customer')} Account</span>`,
-          user.id ? `<span class="auth-meta-pill">ID: ${escapeHtml(user.id)}</span>` : '',
-          user.phone ? `<span class="auth-meta-pill">${escapeHtml(user.phone)}</span>` : ''
+          user.id ? `<span class="auth-meta-pill">Customer ID: ${escapeHtml(user.id)}</span>` : '',
+          user.phone ? `<span class="auth-meta-pill">${escapeHtml(user.phone)}</span>` : '',
+          user.status ? `<span class="auth-meta-pill">Status: ${escapeHtml(user.status)}</span>` : ''
         ].filter(Boolean).join('');
         metaEl.innerHTML = badges;
       }
+      loadCustomerPortalTasks();
+      loadCustomerPortalShipments(user);
       return true;
     }
+
+    if (portalDash) portalDash.hidden = true;
+    if (authCard) authCard.hidden = false;
     if (signedInView) signedInView.hidden = true;
     if (formsWrapper) formsWrapper.hidden = false;
     return false;
+  }
+
+  const cpLogoutBtn = document.getElementById('cpLogoutBtn');
+  if (cpLogoutBtn) {
+    cpLogoutBtn.addEventListener('click', () => {
+      logoutAuthUser();
+      renderSignedInCard();
+      setAuthTab('login', false);
+    });
+  }
+  const cpSearchInput = document.getElementById('cpShipmentSearch');
+  if (cpSearchInput) {
+    cpSearchInput.addEventListener('input', () => renderCustomerShipmentsList(cpSearchInput.value));
+  }
+  const cpRefreshBtn = document.getElementById('cpRefreshShipmentsBtn');
+  if (cpRefreshBtn) {
+    cpRefreshBtn.addEventListener('click', () => {
+      const user = getStoredAuthUser();
+      if (user) loadCustomerPortalShipments(user);
+    });
   }
 
   function setAuthTab(mode, updateHistory = true) {
@@ -5747,6 +6315,13 @@ function initAuthPage() {
     });
   }
 
+  // Pre-fill email if passed via ?email=... (e.g. from Admin Portal confirmation link)
+  const initialEmailParam = (new URLSearchParams(window.location.search).get('email') || '').trim();
+  const loginEmailField = document.getElementById('pageLoginEmail');
+  if (initialEmailParam && loginEmailField) {
+    loginEmailField.value = initialEmailParam;
+  }
+
   // Handle Login submit
   if (loginForm) {
     loginForm.addEventListener('submit', async (e) => {
@@ -5784,7 +6359,7 @@ function initAuthPage() {
           }
           return;
         }
-        saveAuthUser(data.user || data.account);
+        saveAuthUser(data.user || data.account, data.token || '');
         if (okEl) {
           okEl.hidden = false;
           okEl.textContent = data.message || 'Signed in successfully! Redirecting...';
@@ -5847,7 +6422,22 @@ function initAuthPage() {
           }
           return;
         }
-        saveAuthUser(data.user);
+        broadcastCustomerActivity({
+          action: 'customer_signup',
+          ref: data.user?.id || email,
+          customer: name,
+          route: 'Customer Portal Sign-Up',
+          details: data.pendingApproval ? `${email} (Pending Admin Approval)` : `${email} (Active)`
+        });
+        if (data.pendingApproval) {
+          if (okEl) {
+            okEl.hidden = false;
+            okEl.textContent = data.message || 'Account created! Awaiting administrator approval before sign-in.';
+          }
+          showToast(data.message || 'Account created! Awaiting administrator approval.');
+          return;
+        }
+        saveAuthUser(data.user, data.token || '');
         if (okEl) {
           okEl.hidden = false;
           okEl.textContent = data.message || 'Account created! Redirecting...';
@@ -5866,11 +6456,13 @@ function initAuthPage() {
   if (!renderSignedInCard()) {
     const path = (window.location.pathname || '').toLowerCase();
     const params = new URLSearchParams(window.location.search);
-    if (params.get('reason') === 'login_required' && formsWrapper && !document.getElementById('authGateNotice')) {
+    if ((params.get('reason') === 'login_required' || params.get('reason') === 'access_restricted') && formsWrapper && !document.getElementById('authGateNotice')) {
       const notice = document.createElement('div');
       notice.id = 'authGateNotice';
       notice.className = 'auth-gate-notice';
-      notice.textContent = 'Please sign in or create an account to access Ship, Track, Rates, Services, and all portal features.';
+      notice.textContent = params.get('reason') === 'access_restricted'
+        ? (params.get('msg') || 'Your account access has been restricted by the administrator. Please contact support.')
+        : 'Please sign in or create an account to access Ship, Track, Rates, Services, and all portal features.';
       formsWrapper.insertBefore(notice, formsWrapper.firstChild);
     }
     const initialMode = (path.includes('signup') || path.includes('register') || params.get('mode') === 'signup')
@@ -5951,8 +6543,17 @@ async function handleAuthSubmit() {
     }
 
     const user = data.user || data.account;
-    if (user) {
-      saveAuthUser(user);
+    if (isSignup) {
+      broadcastCustomerActivity({
+        action: 'customer_signup',
+        ref: user?.id || email,
+        customer: name || user?.name || email,
+        route: 'Customer Portal Sign-Up',
+        details: data.pendingApproval ? `${email} (Pending Admin Approval)` : `${email} (Active)`
+      });
+    }
+    if (user && !data.pendingApproval) {
+      saveAuthUser(user, data.token || '');
     }
 
     if (statusBox) {

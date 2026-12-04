@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Dashboard — TRISYS EXPRESS</title>
-  <link rel="icon" type="image/png" href="assets/trisys_logo_transparent.png">
+  <link rel="icon" type="image/png" href="/assets/trisys_logo_transparent.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -1728,6 +1728,151 @@
       color: var(--adm-pink-text);
     }
 
+    .adm-status-pill.rejected {
+      background: #FEE2E2;
+      color: #B91C1C;
+    }
+
+    .adm-biz-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .adm-btn-xs {
+      height: 27px;
+      padding: 0 9px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid var(--adm-border);
+      background: #FFFFFF;
+      color: #334155;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .adm-btn-xs:hover {
+      background: #F8FAFC;
+      border-color: #CBD5E1;
+    }
+
+    .adm-btn-xs.approve {
+      background: var(--adm-green-bg);
+      color: var(--adm-green-text);
+      border-color: #BBF7D0;
+    }
+
+    .adm-btn-xs.approve:hover {
+      background: #DCFCE7;
+    }
+
+    .adm-btn-xs.reject {
+      background: #FEE2E2;
+      color: #B91C1C;
+      border-color: #FECACA;
+    }
+
+    .adm-btn-xs.reject:hover {
+      background: #FECACA;
+    }
+
+    .adm-biz-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .adm-biz-kpi {
+      background: #FFFFFF;
+      border: 1px solid var(--adm-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .adm-biz-kpi-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #64748B;
+    }
+
+    .adm-biz-kpi-val {
+      font-size: 20px;
+      font-weight: 800;
+      color: #0F172A;
+      line-height: 1.2;
+    }
+
+    .adm-biz-filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--adm-border);
+      background: #F8FAFC;
+    }
+
+    .adm-biz-filter-bar input[type="search"],
+    .adm-biz-filter-bar select {
+      height: 34px;
+      border: 1px solid var(--adm-border);
+      border-radius: 7px;
+      padding: 0 10px;
+      font-size: 12.5px;
+      color: #0F172A;
+      background: #FFFFFF;
+    }
+
+    .adm-biz-filter-bar input[type="search"] {
+      flex: 1 1 220px;
+      min-width: 180px;
+    }
+
+    .adm-biz-notes-box {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid #E2E8F0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .adm-biz-notes-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+
+    .adm-biz-notes-row textarea {
+      flex: 1 1 280px;
+      min-height: 62px;
+      border: 1px solid var(--adm-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+      font-family: inherit;
+      resize: vertical;
+      background: #FFFFFF;
+      color: #0F172A;
+    }
+
+    @media (max-width: 900px) {
+      .adm-biz-kpi-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
     /* ==========================================================================
        ROW 3: LATEST SHIPMENTS TABLE
        ========================================================================== */
@@ -2267,8 +2412,21 @@
       box-sizing: border-box;
     }
 
+    .adm-field textarea {
+      height: auto;
+      min-height: 84px;
+      padding: 10px 12px;
+      line-height: 1.5;
+      resize: vertical;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+      word-break: break-word;
+      box-sizing: border-box;
+    }
+
     .adm-field input:focus,
-    .adm-field select:focus {
+    .adm-field select:focus,
+    .adm-field textarea:focus {
       border-color: var(--adm-red-bright);
     }
 
@@ -2620,11 +2778,38 @@
           </ul>
         </div>
 
+        <!-- 4b. Business Requests (Expandable) -->
+        <div class="adm-nav-group">
+          <button type="button" class="adm-nav-item adm-nav-trigger" data-group="business-requests" aria-expanded="false" aria-controls="submenu-business-requests">
+            <span class="adm-nav-left">
+              <svg class="adm-nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="14" height="12" rx="2"/><path d="M7 5V3.5A1.5 1.5 0 0 1 8.5 2h3A1.5 1.5 0 0 1 13 3.5V5M3 10h14" stroke-linecap="round"/></svg>
+              <span>Business Requests</span>
+            </span>
+            <svg class="adm-nav-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <ul class="adm-submenu" id="submenu-business-requests" hidden>
+            <li><a href="/admin/business-requests" class="adm-submenu-link" data-route="/admin/business-requests">All Business Requests</a></li>
+            <li><a href="/admin/business-requests/volume-discounts" class="adm-submenu-link" data-route="/admin/business-requests/volume-discounts">Volume Discounts</a></li>
+            <li><a href="/admin/business-requests/ecommerce-integrations" class="adm-submenu-link" data-route="/admin/business-requests/ecommerce-integrations">E-commerce Integrations</a></li>
+            <li><a href="/admin/business-requests/account-manager" class="adm-submenu-link" data-route="/admin/business-requests/account-manager">Account Manager</a></li>
+            <li><a href="/admin/business-requests/credit-billing" class="adm-submenu-link" data-route="/admin/business-requests/credit-billing">Credit &amp; Monthly Billing</a></li>
+            <li><a href="/admin/business-requests/business-accounts" class="adm-submenu-link" data-route="/admin/business-requests/business-accounts">Business Accounts</a></li>
+          </ul>
+        </div>
+
         <!-- 5. Customers -->
         <a href="/admin/customers" class="adm-nav-item adm-nav-link" data-route="/admin/customers">
           <span class="adm-nav-left">
             <svg class="adm-nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7.5" cy="6.5" r="2.8"/><path d="M2.5 16c0-2.6 2.2-4.5 5-4.5s5 1.9 5 4.5" stroke-linecap="round"/><circle cx="13.8" cy="7" r="2.2"/><path d="M14.5 11.8c1.9.3 3.2 1.7 3.2 3.7" stroke-linecap="round"/></svg>
             <span>Customers</span>
+          </span>
+        </a>
+
+        <!-- 5b. Work Assignments -->
+        <a href="/admin/assignments" class="adm-nav-item adm-nav-link" data-route="/admin/assignments">
+          <span class="adm-nav-left">
+            <svg class="adm-nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="3" width="13" height="14" rx="2"/><path d="M6.8 7.2h6.4M6.8 10.5h6.4M6.8 13.8h4" stroke-linecap="round"/></svg>
+            <span>Work Assignments</span>
           </span>
         </a>
 
@@ -3432,8 +3617,16 @@
             <input type="text" id="nsTrackingNo" value="TRX123456790" required>
           </div>
           <div class="adm-field">
-            <label for="nsCustomer">Customer Name</label>
+            <label for="nsCustomer">Customer Name *</label>
             <input type="text" id="nsCustomer" placeholder="e.g. Vikram Mehta" required>
+          </div>
+          <div class="adm-field">
+            <label for="nsEmail">Customer Email (Portal Login ID) *</label>
+            <input type="email" id="nsEmail" placeholder="customer@example.com" required>
+          </div>
+          <div class="adm-field">
+            <label for="nsPhone">Customer Phone *</label>
+            <input type="text" id="nsPhone" placeholder="+91 98200 00000" required>
           </div>
           <div class="adm-field">
             <label for="nsToCountry">Destination</label>
@@ -3530,22 +3723,23 @@
         <div class="adm-form-grid">
           <div class="adm-field full">
             <label for="lkEmail">Admin Email</label>
-            <input type="email" id="lkEmail" value="admin@trisys.in" required>
+            <input type="email" id="lkEmail" value="superadmin@trisysexpress.com" placeholder="superadmin@trisysexpress.com or admin@trisys.in" required>
           </div>
           <div class="adm-field full">
-            <label for="lkKey">Admin Passkey</label>
-            <input type="password" id="lkKey" value="TRISYS-ADMIN-2026" required>
+            <label for="lkKey">Password or Admin Passkey</label>
+            <input type="password" id="lkKey" placeholder="Enter admin password or passkey" autocomplete="current-password" required>
+            <p id="lkError" style="color:#DC2626; font-size:12px; font-weight:600; margin-top:6px;" hidden></p>
           </div>
         </div>
         <div class="adm-modal-actions">
           <a href="/" class="adm-btn-secondary" style="display:inline-flex; align-items:center;">Exit to Website</a>
-          <button type="submit" class="adm-btn-new">Sign In &amp; Unlock</button>
+          <button type="submit" class="adm-btn-new" id="lkSubmitBtn">Sign In &amp; Unlock</button>
         </div>
       </form>
     </div>
   </div>
 
   <div id="admToast" class="adm-toast" role="status" aria-live="polite"></div>
-  <script src="/admin.js?v=30"></script>
+  <script src="/admin.js?v=39"></script>
 </body>
 </html>

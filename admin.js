@@ -28,6 +28,7 @@ function esc(val) {
 
 function statusPillClass(status) {
   const s = String(status || '').toLowerCase();
+  if (s.includes('reject') || s.includes('cancel')) return 'rejected';
   if (s.includes('deliver') || s.includes('approv') || s.includes('confirm') || s.includes('publish') || s.includes('resolv') || s.includes('active') || s.includes('connect')) return 'delivered';
   if (s.includes('transit') || s.includes('pick') || s.includes('assign') || s.includes('review')) return 'transit';
   if (s.includes('book') || s.includes('schedul') || s.includes('open')) return 'booked';
@@ -72,8 +73,19 @@ const ADMIN_ROUTES = {
   '/admin/bookings/confirmed': { section: 'bookings', subView: 'confirmed', parent: 'bookings', title: 'Confirmed Bookings', sub: 'Assigned, picked up, and approved bookings' },
   '/admin/bookings/cancelled': { section: 'bookings', subView: 'cancelled', parent: 'bookings', title: 'Cancelled Bookings', sub: 'Cancelled or rejected pickup and service requests' },
 
+  // 4b. Business Requests
+  '/admin/business-requests': { section: 'business-requests', subView: 'all', parent: 'business-requests', title: 'Business Requests', sub: 'Review and manage Volume Discounts, E-commerce Integrations, Account Manager, Credit Billing, and Business Account applications' },
+  '/admin/business-requests/volume-discounts': { section: 'business-requests', subView: 'volume_discount', parent: 'business-requests', title: 'Volume Discount Requests', sub: 'Corporate volume pricing and tier rate-card requests (TRISYS-VOL-*)' },
+  '/admin/business-requests/ecommerce-integrations': { section: 'business-requests', subView: 'ecommerce_integration', parent: 'business-requests', title: 'E-commerce Integration Requests', sub: 'Shopify, WooCommerce, Amazon, and API/webhook onboarding enquiries (TRISYS-INT-*)' },
+  '/admin/business-requests/account-manager': { section: 'business-requests', subView: 'account_manager', parent: 'business-requests', title: 'Dedicated Account Manager Requests', sub: 'Key account manager and B2B corridor support requests (TRISYS-KAM-*)' },
+  '/admin/business-requests/credit-billing': { section: 'business-requests', subView: 'credit_billing', parent: 'business-requests', title: 'Credit & Monthly Billing Requests', sub: 'Consolidated GST invoicing and corporate credit applications (TRISYS-CRD-*)' },
+  '/admin/business-requests/business-accounts': { section: 'business-requests', subView: 'business_account', parent: 'business-requests', title: 'Business Account Requests', sub: 'Corporate business account registrations awaiting review (TRISYS-ACC-*)' },
+
   // 5. Customers
-  '/admin/customers': { section: 'customers', parent: null, title: 'Customers', sub: 'Registered corporate accounts, individual shippers, and shipment history' },
+  '/admin/customers': { section: 'customers', parent: null, title: 'Customers', sub: 'Registered customer accounts, profile management, status & granular permissions' },
+
+  // 5b. Work Assignments
+  '/admin/assignments': { section: 'assignments', parent: null, title: 'Work Assignments', sub: 'Create customer tasks, monitor progress, and review / approve submitted work' },
 
   // 6. Rates & Pricing
   '/admin/rates/calculator': { section: 'rates', subView: 'calculator', parent: 'rates', title: 'Rate Calculator', sub: 'Verify actual vs volumetric weight and carrier service tiers via /api/rates' },
@@ -206,10 +218,40 @@ const admState = {
   quotes: [],
   serviceEnquiries: [],
   businessAccounts: [],
+  userAccounts: [],
+  adminUsers: [],
+  workAssignments: [],
+  auditLogs: [],
+  currentAdmin: null,
   businessRecords: [],
   supportEnquiries: [],
-  customsDocuments: []
+  customsDocuments: [],
+  lastCreatedShipment: null,
+  businessRequestSearch: '',
+  businessRequestTypeFilter: 'all',
+  businessRequestStatusFilter: 'all',
+  selectedBusinessRequestId: null,
+  customerStatusFilter: 'all',
+  editingCustomerKey: null,
+  assignmentStatusFilter: 'all',
+  editingTaskId: null,
+  reviewingTaskId: null,
+  editingAdminId: null
 };
+
+const ADMIN_TOKEN_KEY = 'trisys_admin_token_v1';
+
+function getAdminAuthHeaders(includeJson = false) {
+  const headers = {};
+  if (includeJson) headers['Content-Type'] = 'application/json';
+  const tok = sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
+  if (tok) {
+    headers['Authorization'] = `Bearer ${tok}`;
+  } else {
+    headers['X-Admin-Key'] = ADMIN_API_KEY;
+  }
+  return headers;
+}
 
 function showAdminToast(msg) {
   let el = document.getElementById('admToast');
@@ -223,16 +265,29 @@ function showAdminToast(msg) {
 async function fetchAdminBackendData() {
   try {
     const res = await fetch('/api/admin/overview', {
-      headers: { 'X-Admin-Key': ADMIN_API_KEY }
+      headers: getAdminAuthHeaders(false)
     });
     const data = await res.json();
     if (res.ok && data && data.ok) {
       if (data.store) admState.store = data.store;
       if (data.packageRules) admState.packageRules = data.packageRules;
+      if (data.currentAdmin) {
+        admState.currentAdmin = data.currentAdmin;
+        if (typeof admTopbarState !== 'undefined' && admTopbarState.profile) {
+          admTopbarState.profile.name = data.currentAdmin.name || admTopbarState.profile.name;
+          admTopbarState.profile.email = data.currentAdmin.email || admTopbarState.profile.email;
+          admTopbarState.profile.role = data.currentAdmin.role === 'super_admin' ? 'Super Admin' : 'Admin';
+          if (typeof syncAdminProfileUI === 'function') syncAdminProfileUI();
+        }
+      }
       admState.pickups = data.pickups || [];
       admState.quotes = data.quotes || [];
       admState.serviceEnquiries = data.serviceEnquiries || [];
       admState.businessAccounts = data.businessAccounts || [];
+      admState.userAccounts = data.userAccounts || [];
+      admState.adminUsers = data.adminUsers || [];
+      admState.workAssignments = data.workAssignments || [];
+      admState.auditLogs = data.auditLogs || [];
       admState.businessRecords = data.businessRecords || [];
       admState.supportEnquiries = data.supportEnquiries || [];
       admState.customsDocuments = data.customsDocuments || [];
@@ -290,16 +345,69 @@ function updateDashboardKpiCards() {
   if (elPendingBar) elPendingBar.style.width = `${pendingPct}%`;
 }
 
+function broadcastAdminAccessUpdate(detail = {}) {
+  try {
+    const payload = {
+      type: 'ADMIN_ACCESS_UPDATE',
+      timestamp: Date.now(),
+      iso: new Date().toISOString(),
+      ...detail
+    };
+    if ('BroadcastChannel' in window) {
+      try {
+        const bc = new BroadcastChannel('trisys_sync_channel');
+        bc.postMessage(payload);
+        bc.close();
+      } catch (_) {}
+    }
+    try {
+      localStorage.setItem('trisys_last_admin_event', JSON.stringify(payload));
+    } catch (_) {}
+  } catch (_) {}
+}
+
 async function postAdminAction(payload) {
   const res = await fetch('/api/admin/action', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Admin-Key': ADMIN_API_KEY
-    },
+    headers: getAdminAuthHeaders(true),
     body: JSON.stringify(payload)
   });
-  return res.json();
+  const data = await res.json();
+  if (data && data.ok) {
+    if (data.workAssignments) admState.workAssignments = data.workAssignments;
+    if (data.auditLogs) admState.auditLogs = data.auditLogs;
+    if (data.adminUsers) admState.adminUsers = data.adminUsers;
+    if (data.userAccounts) admState.userAccounts = data.userAccounts;
+    if (data.businessAccounts) admState.businessAccounts = data.businessAccounts;
+  }
+  const accessActions = new Set([
+    'update_customer_access',
+    'delete_customer_account',
+    'create_work_assignment',
+    'update_work_assignment',
+    'review_work_submission',
+    'delete_work_assignment',
+    'save_admin_user',
+    'delete_admin_user',
+    'save_cms_page',
+    'save_settings',
+    'toggle_location',
+    'save_country',
+    'delete_country',
+    'toggle_partner',
+    'save_partner',
+    'save_pricing_rule'
+  ]);
+  if (data && data.ok && accessActions.has(payload?.action)) {
+    broadcastAdminAccessUpdate({
+      action: payload.action,
+      email: payload.email || payload.assignedToEmail || '',
+      id: payload.id || payload.taskId || '',
+      status: payload.status || payload.decision || '',
+      section: payload.section || ''
+    });
+  }
+  return data;
 }
 
 /* ==========================================================================
@@ -437,8 +545,14 @@ function renderCurrentRouteView() {
     case 'bookings':
       renderBookingsSection(dynamicView, route.subView);
       break;
+    case 'business-requests':
+      renderBusinessRequestsSection(dynamicView, route.subView);
+      break;
     case 'customers':
       renderCustomersSection(dynamicView);
+      break;
+    case 'assignments':
+      renderWorkAssignmentsSection(dynamicView);
       break;
     case 'rates':
       renderRatesSection(dynamicView, route.subView);
@@ -651,13 +765,40 @@ function renderShipmentsSection(container, subView) {
   `;
 
   if (subView === 'create') {
+    const knownCustomers = [];
+    const seenEmails = new Set();
+    (admState.userAccounts || []).forEach(u => {
+      const em = (u.email || '').toLowerCase();
+      if (em && !seenEmails.has(em)) {
+        seenEmails.add(em);
+        knownCustomers.push({ id: u.id || '', name: u.name || em, email: em, phone: u.phone || '', type: 'Customer' });
+      }
+    });
+    (admState.businessAccounts || []).forEach(b => {
+      const em = (b.email || '').toLowerCase();
+      if (em && !seenEmails.has(em)) {
+        seenEmails.add(em);
+        knownCustomers.push({ id: b.referenceId || '', name: b.contactName || b.companyName || em, email: em, phone: b.phone || '', type: 'Business' });
+      }
+    });
+
     container.innerHTML = `
       ${tabsHtml}
       <div class="adm-card">
         <div class="adm-card-header">
           <h2 class="adm-card-title">Create New International Shipment</h2>
+          <span style="font-size:12px; color:#64748B;">Automatically links to the customer's portal login &amp; live tracking</span>
         </div>
         <form onsubmit="event.preventDefault(); handleCreateShipmentPageSubmit();" class="adm-form-grid" style="max-width:860px;">
+          ${knownCustomers.length > 0 ? `
+          <div class="adm-field full">
+            <label>Select Existing Customer Account (Optional — auto-fills details)</label>
+            <select id="csExistingCustomer" onchange="applyExistingCustomerToShipmentForm(this.value)">
+              <option value="">-- Enter new customer or choose an existing customer login --</option>
+              ${knownCustomers.map(c => `<option value="${esc(c.email)}">${esc(c.name)} (${esc(c.email)})${c.id ? ` — ${esc(c.id)}` : ''}</option>`).join('')}
+            </select>
+          </div>
+          ` : ''}
           <div class="adm-field">
             <label>Tracking / AWB Number *</label>
             <input type="text" id="csTrackingNo" value="TRX${Math.floor(100000000 + Math.random() * 900000000)}" required>
@@ -667,12 +808,16 @@ function renderShipmentsSection(container, subView) {
             <input type="text" id="csCustomer" placeholder="e.g. Vikram Mehta" required>
           </div>
           <div class="adm-field">
-            <label>Customer Email</label>
-            <input type="email" id="csEmail" placeholder="customer@company.com">
+            <label>Customer Email (Portal Login ID) *</label>
+            <input type="email" id="csEmail" placeholder="customer@company.com" required>
           </div>
           <div class="adm-field">
             <label>Customer Phone *</label>
             <input type="text" id="csPhone" placeholder="+91 98200 00000" required>
+          </div>
+          <div class="adm-field">
+            <label>Customer Portal Password (for new email only)</label>
+            <input type="text" id="csCustomerPassword" placeholder="Leave blank to auto-generate (e.g. Trisys@1234)">
           </div>
           <div class="adm-field">
             <label>Origin City (India)</label>
@@ -792,8 +937,43 @@ function renderShipmentsSection(container, subView) {
     </div>
   ` : '';
 
+  const createdInfo = admState.lastCreatedShipment;
+  const createdBannerHtml = createdInfo && createdInfo.shipment ? (() => {
+    const shp = createdInfo.shipment;
+    const acc = createdInfo.customerAccount;
+    const loginEmail = acc?.email || shp.email || '';
+    const loginPass = acc?.tempPassword || '';
+    const trackUrl = `/track?awb=${encodeURIComponent(shp.trackingNo)}`;
+    return `
+      <div class="adm-detail-banner" id="admCreatedShipmentBanner" style="border-left:4px solid #16A34A; background:#F0FDF4; margin-bottom:16px;">
+        <div style="flex:1; min-width:0;">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span style="font-size:11px; font-weight:700; text-transform:uppercase; color:#15803D;">Shipment Synced to Customer Portal</span>
+            <span class="adm-status-pill delivered">${esc(shp.status)}</span>
+            ${acc ? `<span class="adm-status-pill ${acc.isNew ? 'booked' : 'transit'}">${acc.isNew ? 'New Customer Login Created' : 'Linked to Existing Customer Login'}</span>` : ''}
+          </div>
+          <h3 style="font-size:16px; font-weight:800; color:#0F172A; margin-top:4px;">${esc(shp.trackingNo)} — ${esc(shp.customer)}</h3>
+          <div class="adm-detail-grid" style="margin-top:8px;">
+            <div><strong>Customer Login ID</strong>${esc(loginEmail || 'Not provided')}</div>
+            ${acc?.id ? `<div><strong>Customer Account ID</strong>${esc(acc.id)}</div>` : ''}
+            ${loginPass ? `<div><strong>Temporary Password</strong><code style="background:#DCFCE7; color:#166534; padding:2px 6px; border-radius:4px; font-weight:700;">${esc(loginPass)}</code></div>` : `<div><strong>Customer Portal</strong>Visible on /account &amp; /track after sign-in</div>`}
+            <div><strong>Route</strong>${esc(shp.fromCity ? `${shp.fromCity}, ` : '')}${esc(shp.fromCountry)} → ${esc(shp.toCity ? `${shp.toCity}, ` : '')}${esc(shp.toCountry)}</div>
+            <div><strong>Package &amp; Carrier</strong>${esc(shp.type)} (${esc(shp.weight)}) • ${esc(shp.carrier)}</div>
+          </div>
+        </div>
+        <div class="adm-banner-actions" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="adm-btn-new" style="height:32px; padding:0 12px; font-size:12px;" onclick="copyCreatedShipmentDetails()">Copy Login &amp; Tracking</button>
+          <a href="${trackUrl}" target="_blank" class="adm-btn-secondary" style="height:32px; padding:0 12px; font-size:12px; text-decoration:none; display:inline-flex; align-items:center;">Open Live Tracking →</a>
+          <a href="/login${loginEmail ? `?email=${encodeURIComponent(loginEmail)}` : ''}" target="_blank" class="adm-btn-secondary" style="height:32px; padding:0 12px; font-size:12px; text-decoration:none; display:inline-flex; align-items:center;">Customer Login →</a>
+          <button type="button" class="adm-btn-secondary" style="height:32px; padding:0 10px; font-size:12px;" onclick="dismissCreatedShipmentBanner()">✕</button>
+        </div>
+      </div>
+    `;
+  })() : '';
+
   container.innerHTML = `
     ${tabsHtml}
+    ${createdBannerHtml}
     ${detailBannerHtml}
     <div class="adm-card">
       <div class="adm-card-header">
@@ -827,7 +1007,8 @@ function renderShipmentsSection(container, subView) {
                 </td>
                 <td class="adm-cell-ellipsis">
                   <strong>${esc(item.customer)}</strong>
-                  ${item.phone ? `<div style="font-size:11px; color:#64748B; margin-top:2px;">${esc(item.phone)}</div>` : ''}
+                  ${item.email ? `<div style="font-size:11px; color:#0F172A; margin-top:2px;">${esc(item.email)}</div>` : ''}
+                  ${item.phone ? `<div style="font-size:11px; color:#64748B; margin-top:1px;">${esc(item.phone)}</div>` : ''}
                 </td>
                 <td class="adm-cell-ellipsis" title="${esc(item.fromCountry)} → ${esc(item.toCountry)}">
                   <span class="adm-country-inline"><span class="adm-flag-sm">${ADM_FLAGS[item.fromCode] || ADM_FLAGS.IN}</span>${esc(item.fromCountry)}</span>
@@ -854,6 +1035,58 @@ function renderShipmentsSection(container, subView) {
   `;
 }
 
+function applyExistingCustomerToShipmentForm(selectedEmail) {
+  if (!selectedEmail) return;
+  const em = selectedEmail.toLowerCase();
+  const user = (admState.userAccounts || []).find(u => (u.email || '').toLowerCase() === em);
+  const biz = (admState.businessAccounts || []).find(b => (b.email || '').toLowerCase() === em);
+  const match = user || biz;
+  if (!match) return;
+  const nameInput = document.getElementById('csCustomer');
+  const emailInput = document.getElementById('csEmail');
+  const phoneInput = document.getElementById('csPhone');
+  const passInput = document.getElementById('csCustomerPassword');
+  if (nameInput) nameInput.value = match.name || match.contactName || match.companyName || '';
+  if (emailInput) emailInput.value = match.email || '';
+  if (phoneInput && match.phone) phoneInput.value = match.phone;
+  if (passInput) {
+    passInput.value = '';
+    passInput.placeholder = 'Existing customer account — keeps current password';
+  }
+}
+
+function dismissCreatedShipmentBanner() {
+  admState.lastCreatedShipment = null;
+  renderCurrentRouteView();
+}
+
+function copyCreatedShipmentDetails() {
+  const info = admState.lastCreatedShipment;
+  if (!info || !info.shipment) return;
+  const shp = info.shipment;
+  const acc = info.customerAccount;
+  const origin = window.location.origin;
+  const lines = [
+    `TRISYS EXPRESS — Shipment & Customer Portal Details`,
+    `Tracking / AWB: ${shp.trackingNo}`,
+    `Customer: ${shp.customer}`,
+    `Route: ${shp.fromCity ? `${shp.fromCity}, ` : ''}${shp.fromCountry} -> ${shp.toCity ? `${shp.toCity}, ` : ''}${shp.toCountry}`,
+    `Carrier & Package: ${shp.carrier} | ${shp.type} (${shp.weight}) | Status: ${shp.status}`,
+    `Customer Portal Login: ${origin}/login`,
+    `Login ID (Email): ${acc?.email || shp.email || ''}`
+  ];
+  if (acc?.tempPassword) {
+    lines.push(`Password: ${acc.tempPassword}`);
+  }
+  lines.push(`Direct Tracking Link: ${origin}/track?awb=${encodeURIComponent(shp.trackingNo)}`);
+  const text = lines.join('\n');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showAdminToast('Customer login & tracking details copied!')).catch(() => showAdminToast('Copied details ready.'));
+  } else {
+    showAdminToast('Tracking AWB: ' + shp.trackingNo);
+  }
+}
+
 async function handleCreateShipmentPageSubmit() {
   const [toCode, toCountry] = (document.getElementById('csToCountry').value || 'US|USA').split('|');
   const payload = {
@@ -862,6 +1095,7 @@ async function handleCreateShipmentPageSubmit() {
     customer: document.getElementById('csCustomer').value.trim(),
     email: document.getElementById('csEmail').value.trim(),
     phone: document.getElementById('csPhone').value.trim(),
+    customerPassword: (document.getElementById('csCustomerPassword')?.value || '').trim(),
     fromCity: document.getElementById('csFromCity').value.trim(),
     fromCountry: 'India',
     fromCode: 'IN',
@@ -877,7 +1111,15 @@ async function handleCreateShipmentPageSubmit() {
   const res = await postAdminAction(payload);
   if (res && res.ok) {
     admState.store = res.store;
-    showAdminToast(`Shipment ${res.shipment.trackingNo} created and saved!`);
+    if (res.userAccounts) admState.userAccounts = res.userAccounts;
+    admState.lastCreatedShipment = {
+      shipment: res.shipment,
+      customerAccount: res.customerAccount || null
+    };
+    const msg = res.customerAccount?.isNew
+      ? `Shipment ${res.shipment.trackingNo} created & new customer login provisioned!`
+      : `Shipment ${res.shipment.trackingNo} created & linked to customer portal!`;
+    showAdminToast(msg);
     navigateAdmin('/admin/shipments');
   } else {
     showAdminToast(res?.error || 'Could not create shipment');
@@ -1412,12 +1654,12 @@ function renderBookingsSection(container, subView) {
         <table class="adm-table adm-table-fit">
           <thead>
             <tr>
-              <th style="width:18%; text-align:left;">Booking Ref</th>
-              <th style="width:21%; text-align:left;">Customer</th>
-              <th style="width:18%; text-align:left;">Route</th>
-              <th style="width:15%; text-align:left;">Package</th>
-              <th style="width:13%; text-align:left;">Status</th>
-              <th style="width:15%; text-align:left;">Update Status</th>
+              <th style="width:22%; text-align:left;">Booking Ref</th>
+              <th style="width:18%; text-align:left;">Customer</th>
+              <th style="width:15%; text-align:left;">Route</th>
+              <th style="width:19%; text-align:left;">Package</th>
+              <th style="width:12%; text-align:left;">Status</th>
+              <th style="width:14%; text-align:left;">Update Status</th>
             </tr>
           </thead>
           <tbody>
@@ -1436,20 +1678,27 @@ function renderBookingsSection(container, subView) {
                 return s.length > 18 ? s.split(/[—–-]/)[0].trim() : s;
               };
               const cleanDetails = String(b.details || '—').replace(/\s*\(\d{4}-\d{2}-\d{2}[^)]*\)/g, '').trim();
+              const detailParts = cleanDetails.split('•').map(p => p.trim()).filter(Boolean);
+              const pkgTitle = detailParts[0] || cleanDetails;
+              const pkgSub = detailParts.slice(1).join(' • ');
+              const compactType = b.type === 'Direct Shipment Booking' ? 'Direct Shipment' : b.type;
               return `
               <tr>
-                <td class="adm-cell-ellipsis" title="${esc(b.ref)} • ${esc(b.type)} • ${esc(b.date)}">
-                  <strong class="adm-trk-code">${esc(b.ref)}</strong>
-                  <div style="font-size:11px; color:#64748B; margin-top:2px;">${esc(b.type)} • ${esc(b.date)}</div>
+                <td style="white-space:normal; vertical-align:middle; padding-right:14px;" title="${esc(b.ref)} • ${esc(b.type)} • ${esc(b.date)}">
+                  <strong class="adm-trk-code" style="display:block;">${esc(b.ref)}</strong>
+                  <div style="font-size:11px; color:#64748B; margin-top:2px; line-height:1.35;">${esc(compactType)} • ${esc(b.date)}</div>
                 </td>
-                <td class="adm-cell-ellipsis" title="${esc(b.customer)} ${esc(b.contact || '')}">
-                  <strong>${esc(b.customer)}</strong>
-                  ${b.contact ? `<div style="font-size:11px; color:#64748B; margin-top:2px;">${esc(b.contact)}</div>` : ''}
+                <td style="white-space:normal; vertical-align:middle; padding-right:14px;" title="${esc(b.customer)} ${esc(b.contact || '')}">
+                  <strong style="display:block;">${esc(b.customer)}</strong>
+                  ${b.contact ? `<div style="font-size:11px; color:#64748B; margin-top:2px; line-height:1.35; word-break:break-word;">${esc(b.contact)}</div>` : ''}
                 </td>
-                <td class="adm-cell-ellipsis" title="${esc(b.route)}">${esc(b.route)}</td>
-                <td class="adm-cell-ellipsis" title="${esc(b.details || '')}">${esc(cleanDetails)}</td>
-                <td style="text-align:left;"><span class="adm-status-pill ${statusPillClass(b.status)}" title="${esc(b.status)}">${esc(shortBookingStatus(b.status))}</span></td>
-                <td style="text-align:left;">
+                <td style="white-space:normal; vertical-align:middle; padding-right:12px; line-height:1.35;" title="${esc(b.route)}">${esc(b.route)}</td>
+                <td style="white-space:normal; vertical-align:middle; padding-right:12px;" title="${esc(b.details || '')}">
+                  <strong style="display:block;">${esc(pkgTitle)}</strong>
+                  ${pkgSub ? `<div style="font-size:11px; color:#64748B; margin-top:2px; line-height:1.35;">${esc(pkgSub)}</div>` : ''}
+                </td>
+                <td style="text-align:left; vertical-align:middle;"><span class="adm-status-pill ${statusPillClass(b.status)}" title="${esc(b.status)}">${esc(shortBookingStatus(b.status))}</span></td>
+                <td style="text-align:left; vertical-align:middle;">
                   <select class="adm-inline-select" style="width:100%; max-width:132px;" onchange="updateUnifiedRecordStatus('${esc(b.ref)}', this.value)">
                     ${['Pending', 'Courier Assigned', 'Picked Up', 'In Transit', 'Delivered', 'Approved', 'Cancelled'].map(st => `<option value="${st}" ${b.status === st || shortBookingStatus(b.status) === st ? 'selected' : ''}>${st}</option>`).join('')}
                   </select>
@@ -1510,12 +1759,489 @@ async function updateUnifiedRecordStatus(refId, status) {
 }
 
 /* ==========================================================================
+   4b. BUSINESS REQUESTS SECTION (Business Solutions Submissions)
+   ========================================================================== */
+const BIZ_REQUEST_TYPE_META = {
+  volume_discount: { label: 'Volume Discount', route: '/admin/business-requests/volume-discounts' },
+  ecommerce_integration: { label: 'E-commerce Integration', route: '/admin/business-requests/ecommerce-integrations' },
+  account_manager: { label: 'Dedicated Account Manager', route: '/admin/business-requests/account-manager' },
+  credit_billing: { label: 'Credit & Monthly Billing', route: '/admin/business-requests/credit-billing' },
+  business_account: { label: 'Business Account', route: '/admin/business-requests/business-accounts' }
+};
+
+function formatBizRequestDate(isoStr) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return String(isoStr).slice(0, 10);
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatBizRequestDateTime(isoStr) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return String(isoStr);
+  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function getAllBusinessRequests() {
+  const combined = [];
+  const seenRefs = new Set();
+
+  (admState.businessRecords || []).forEach(rec => {
+    const refId = String(rec.referenceId || '').trim();
+    if (!refId || seenRefs.has(refId.toUpperCase())) return;
+    seenRefs.add(refId.toUpperCase());
+    const typeKey = rec.requestType || 'volume_discount';
+    combined.push({
+      referenceId: refId,
+      requestType: typeKey,
+      requestTypeLabel: BIZ_REQUEST_TYPE_META[typeKey]?.label || rec.requestTypeLabel || typeKey,
+      companyName: rec.companyName || '—',
+      contactName: rec.contactName || '—',
+      email: rec.email || '—',
+      phone: rec.phone || '—',
+      createdAt: rec.createdAt || '',
+      updatedAt: rec.updatedAt || rec.createdAt || '',
+      status: rec.status || 'Pending',
+      adminNotes: rec.adminNotes || '',
+      raw: rec
+    });
+  });
+
+  (admState.businessAccounts || []).forEach(acc => {
+    const refId = String(acc.referenceId || '').trim();
+    if (!refId || seenRefs.has(refId.toUpperCase())) return;
+    seenRefs.add(refId.toUpperCase());
+    combined.push({
+      referenceId: refId,
+      requestType: 'business_account',
+      requestTypeLabel: BIZ_REQUEST_TYPE_META.business_account.label,
+      companyName: acc.companyName || '—',
+      contactName: acc.contactName || '—',
+      email: acc.email || '—',
+      phone: acc.phone || '—',
+      createdAt: acc.createdAt || '',
+      updatedAt: acc.updatedAt || acc.createdAt || '',
+      status: acc.status || 'Pending',
+      adminNotes: acc.adminNotes || '',
+      raw: acc
+    });
+  });
+
+  combined.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return combined;
+}
+
+function buildBusinessRequestDetailFields(item) {
+  const r = item.raw || {};
+  const fields = [
+    { label: 'Request ID', value: item.referenceId },
+    { label: 'Request Type', value: r.requestTypeLabel || item.requestTypeLabel },
+    { label: 'Business Name', value: item.companyName },
+    { label: 'Contact Person', value: item.contactName },
+    { label: 'Business Email', value: item.email },
+    { label: 'Phone Number', value: item.phone },
+    { label: 'Submitted On', value: formatBizRequestDateTime(item.createdAt) },
+    { label: 'Last Updated', value: formatBizRequestDateTime(item.updatedAt) }
+  ];
+
+  if (item.requestType === 'volume_discount') {
+    fields.push(
+      { label: 'Volume Tier Bracket', value: r.volumeBracket || '—' },
+      { label: 'Monthly Shipments', value: r.monthlyShipments != null ? `${r.monthlyShipments} shipments / month` : '—' },
+      { label: 'Avg Shipment Weight', value: r.avgWeightKg != null ? `${r.avgWeightKg} kg` : '—' },
+      { label: 'Est. Monthly Weight', value: r.estimatedMonthlyWeightKg != null ? `${r.estimatedMonthlyWeightKg} kg / month` : '—' },
+      { label: 'Primary Category', value: r.primaryCategory || '—' },
+      { label: 'Destination Corridors', value: r.destinationCorridors || '—' },
+      { label: 'Configured Discount Rate', value: r.configuredDiscountRate || 'Pending Underwriting' }
+    );
+  } else if (item.requestType === 'ecommerce_integration') {
+    fields.push(
+      { label: 'E-commerce Platform', value: r.platform || '—' },
+      { label: 'Store URL / Domain', value: r.storeUrl || '—' },
+      { label: 'Monthly Orders', value: r.monthlyOrders || '—' },
+      { label: 'Requested Capabilities', value: Array.isArray(r.features) && r.features.length ? r.features.join(', ') : '—' },
+      { label: 'Integration Connected', value: r.integrationConnected ? 'Connected' : 'Pending Setup' }
+    );
+  } else if (item.requestType === 'account_manager') {
+    fields.push(
+      { label: 'Monthly Shipments', value: r.monthlyShipments || '—' },
+      { label: 'Shipping Requirements', value: r.shippingRequirements || '—' },
+      { label: 'Pickup Regions (India)', value: r.pickupRegions || '—' },
+      { label: 'Delivery Regions', value: r.deliveryRegions || '—' },
+      { label: 'Assigned Account Manager', value: r.assignedAccountManager || 'Unassigned' }
+    );
+  } else if (item.requestType === 'credit_billing') {
+    fields.push(
+      { label: 'GSTIN / Tax ID', value: r.gstin || '—' },
+      { label: 'Billing Address', value: r.billingAddress || '—' },
+      { label: 'Monthly Volume', value: r.monthlyVolume || '—' },
+      { label: 'Preferred Billing Cycle', value: r.billingCycle || '—' },
+      { label: 'Credit Approved', value: r.creditApproved ? 'Yes' : 'Pending Verification' },
+      { label: 'Approved Credit Limit', value: r.approvedCreditLimit || 'Not Configured' }
+    );
+  } else if (item.requestType === 'business_account') {
+    const loc = [r.address, r.city, r.state, r.pinCode].filter(Boolean).join(', ');
+    fields.push(
+      { label: 'Business Type', value: r.businessType || '—' },
+      { label: 'GSTIN / Tax ID', value: r.gstin || '—' },
+      { label: 'Registered Address', value: loc || '—' },
+      { label: 'Monthly Volume', value: r.monthlyVolume || '—' },
+      { label: 'Preferred Services', value: Array.isArray(r.preferredServices) && r.preferredServices.length ? r.preferredServices.join(', ') : '—' },
+      { label: 'Credit Facility Granted', value: r.creditGranted ? 'Yes' : 'No' }
+    );
+  }
+
+  if (r.notes) {
+    fields.push({ label: 'Customer Notes', value: r.notes });
+  }
+  fields.push({ label: 'Current Admin Notes', value: item.adminNotes || 'No admin notes added yet.' });
+
+  return fields;
+}
+
+function renderBusinessRequestsSection(container, subView = 'all') {
+  const tabsHtml = `
+    <div class="adm-subpills">
+      <button type="button" class="adm-subpill ${subView === 'all' ? 'active' : ''}" onclick="navigateAdmin('/admin/business-requests')">All Requests</button>
+      <button type="button" class="adm-subpill ${subView === 'volume_discount' ? 'active' : ''}" onclick="navigateAdmin('/admin/business-requests/volume-discounts')">Volume Discounts</button>
+      <button type="button" class="adm-subpill ${subView === 'ecommerce_integration' ? 'active' : ''}" onclick="navigateAdmin('/admin/business-requests/ecommerce-integrations')">E-commerce Integrations</button>
+      <button type="button" class="adm-subpill ${subView === 'account_manager' ? 'active' : ''}" onclick="navigateAdmin('/admin/business-requests/account-manager')">Account Manager</button>
+      <button type="button" class="adm-subpill ${subView === 'credit_billing' ? 'active' : ''}" onclick="navigateAdmin('/admin/business-requests/credit-billing')">Credit &amp; Monthly Billing</button>
+      <button type="button" class="adm-subpill ${subView === 'business_account' ? 'active' : ''}" onclick="navigateAdmin('/admin/business-requests/business-accounts')">Business Accounts</button>
+    </div>
+  `;
+
+  const allRequests = getAllBusinessRequests();
+
+  // Scope KPIs to current category tab if a specific subView is selected
+  const scopedBase = subView && subView !== 'all'
+    ? allRequests.filter(r => r.requestType === subView)
+    : allRequests;
+
+  const kpiTotal = scopedBase.length;
+  const kpiPending = scopedBase.filter(r => r.status === 'Pending').length;
+  const kpiReview = scopedBase.filter(r => r.status === 'Under Review').length;
+  const kpiApproved = scopedBase.filter(r => r.status === 'Approved').length;
+  const kpiRejected = scopedBase.filter(r => r.status === 'Rejected').length;
+
+  const kpiStripHtml = `
+    <div class="adm-biz-kpi-strip">
+      <div class="adm-biz-kpi">
+        <span class="adm-biz-kpi-label">Total Requests</span>
+        <span class="adm-biz-kpi-val">${kpiTotal}</span>
+      </div>
+      <div class="adm-biz-kpi">
+        <span class="adm-biz-kpi-label">Pending</span>
+        <span class="adm-biz-kpi-val" style="color:var(--adm-pink-text);">${kpiPending}</span>
+      </div>
+      <div class="adm-biz-kpi">
+        <span class="adm-biz-kpi-label">Under Review</span>
+        <span class="adm-biz-kpi-val" style="color:var(--adm-amber-text);">${kpiReview}</span>
+      </div>
+      <div class="adm-biz-kpi">
+        <span class="adm-biz-kpi-label">Approved</span>
+        <span class="adm-biz-kpi-val" style="color:var(--adm-green-text);">${kpiApproved}</span>
+      </div>
+      <div class="adm-biz-kpi">
+        <span class="adm-biz-kpi-label">Rejected</span>
+        <span class="adm-biz-kpi-val" style="color:#B91C1C;">${kpiRejected}</span>
+      </div>
+    </div>
+  `;
+
+  // Apply category, type dropdown, status dropdown, and search filters
+  let filtered = scopedBase;
+  if (subView === 'all' && admState.businessRequestTypeFilter && admState.businessRequestTypeFilter !== 'all') {
+    filtered = filtered.filter(r => r.requestType === admState.businessRequestTypeFilter);
+  }
+  if (admState.businessRequestStatusFilter && admState.businessRequestStatusFilter !== 'all') {
+    filtered = filtered.filter(r => String(r.status || '').toLowerCase() === admState.businessRequestStatusFilter.toLowerCase());
+  }
+
+  const combinedSearch = (admState.businessRequestSearch || admState.filterText || '').trim().toLowerCase();
+  if (combinedSearch) {
+    filtered = filtered.filter(r => {
+      const raw = r.raw || {};
+      const haystack = [
+        r.referenceId,
+        r.companyName,
+        r.contactName,
+        r.email,
+        r.phone,
+        r.requestTypeLabel,
+        r.status,
+        r.adminNotes,
+        raw.gstin,
+        raw.platform,
+        raw.storeUrl,
+        raw.destinationCorridors,
+        raw.volumeBracket,
+        raw.notes
+      ].join(' ').toLowerCase();
+      return haystack.includes(combinedSearch);
+    });
+  }
+
+  const pageKey = `business-requests-${subView || 'all'}`;
+  const { pageItems, page, pageSize, totalPages, startIdx, endIdx, totalCount } = getPaginatedSlice(pageKey, filtered, 8);
+
+  const selectedItem = admState.selectedBusinessRequestId
+    ? allRequests.find(r => r.referenceId.toUpperCase() === String(admState.selectedBusinessRequestId).toUpperCase())
+    : null;
+
+  const detailBannerHtml = selectedItem ? `
+    <div class="adm-detail-banner" id="admSelectedBusinessRequestDetail" style="flex-direction:column; align-items:stretch;">
+      <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--adm-red-bright);">${esc(selectedItem.requestTypeLabel)}</span>
+            <span class="adm-status-pill ${statusPillClass(selectedItem.status)}">${esc(selectedItem.status)}</span>
+          </div>
+          <h3 style="font-size:16px; font-weight:800; color:#0F172A; margin-top:4px;">${esc(selectedItem.referenceId)} — ${esc(selectedItem.companyName)}</h3>
+        </div>
+        <button type="button" class="adm-btn-secondary" style="height:30px; padding:0 12px; font-size:12px;" onclick="closeBusinessRequestDetail()">Close Details</button>
+      </div>
+
+      <div class="adm-detail-grid" style="margin-top:10px;">
+        ${buildBusinessRequestDetailFields(selectedItem).map(f => `
+          <div><strong>${esc(f.label)}</strong>${esc(f.value)}</div>
+        `).join('')}
+      </div>
+
+      <div class="adm-biz-notes-box">
+        <div class="adm-biz-notes-row">
+          <div style="display:flex; flex-direction:column; gap:4px; min-width:165px;">
+            <label for="bizDetailStatusSelect" style="font-size:11.5px; font-weight:700; color:#475569;">Update Status</label>
+            <select id="bizDetailStatusSelect" class="adm-inline-select" style="height:36px;">
+              ${['Pending', 'Under Review', 'Approved', 'Rejected'].map(st => `<option value="${st}" ${selectedItem.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+            </select>
+          </div>
+          <div style="flex:1 1 280px; display:flex; flex-direction:column; gap:4px;">
+            <label for="bizDetailAdminNotes" style="font-size:11.5px; font-weight:700; color:#475569;">Admin Review Notes (synced with Business Solutions Admin Review)</label>
+            <textarea id="bizDetailAdminNotes" placeholder="Enter underwriting notes, rate card remarks, or approval/rejection reason...">${esc(selectedItem.adminNotes || '')}</textarea>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <button type="button" class="adm-btn-primary" style="height:36px; padding:0 14px; font-size:12.5px;" onclick="saveBusinessRequestDetail('${esc(selectedItem.referenceId)}')">Save Status &amp; Notes</button>
+            <button type="button" class="adm-btn-xs approve" style="height:36px; padding:0 12px; font-size:12px;" onclick="saveBusinessRequestDetail('${esc(selectedItem.referenceId)}', 'Approved')">Approve</button>
+            <button type="button" class="adm-btn-xs reject" style="height:36px; padding:0 12px; font-size:12px;" onclick="saveBusinessRequestDetail('${esc(selectedItem.referenceId)}', 'Rejected')">Reject</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  ` : '';
+
+  container.innerHTML = `
+    ${tabsHtml}
+    ${kpiStripHtml}
+    ${detailBannerHtml}
+    <div class="adm-card">
+      <div class="adm-card-header">
+        <h2 class="adm-card-title">${esc(ADMIN_ROUTES[admState.currentPath]?.title || 'Business Requests')} (${totalCount})</h2>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <label for="pageSize-${pageKey}" style="font-size:12px; color:#64748B; font-weight:600;">Rows per page:</label>
+          <select id="pageSize-${pageKey}" class="adm-page-size-select" onchange="setAdminPageSize('${pageKey}', this.value)">
+            ${[5, 8, 10, 15].map(sz => `<option value="${sz}" ${pageSize === sz ? 'selected' : ''}>${sz} / page</option>`).join('')}
+          </select>
+          <button type="button" class="adm-btn-secondary" style="height:32px; padding:0 12px; font-size:12px;" onclick="fetchAdminBackendData()">Refresh</button>
+        </div>
+      </div>
+
+      <div class="adm-biz-filter-bar">
+        <input type="search" id="bizReqSearchInput" placeholder="Search by Request ID, business name, email, phone, GSTIN..." value="${esc(admState.businessRequestSearch || '')}" oninput="setBusinessRequestSearch(this.value)">
+        ${subView === 'all' ? `
+          <select id="bizReqTypeFilter" aria-label="Filter by request type" onchange="setBusinessRequestTypeFilter(this.value)">
+            <option value="all" ${admState.businessRequestTypeFilter === 'all' ? 'selected' : ''}>All Request Types</option>
+            <option value="volume_discount" ${admState.businessRequestTypeFilter === 'volume_discount' ? 'selected' : ''}>Volume Discounts</option>
+            <option value="ecommerce_integration" ${admState.businessRequestTypeFilter === 'ecommerce_integration' ? 'selected' : ''}>E-commerce Integrations</option>
+            <option value="account_manager" ${admState.businessRequestTypeFilter === 'account_manager' ? 'selected' : ''}>Dedicated Account Manager</option>
+            <option value="credit_billing" ${admState.businessRequestTypeFilter === 'credit_billing' ? 'selected' : ''}>Credit &amp; Monthly Billing</option>
+            <option value="business_account" ${admState.businessRequestTypeFilter === 'business_account' ? 'selected' : ''}>Business Accounts</option>
+          </select>
+        ` : ''}
+        <select id="bizReqStatusFilter" aria-label="Filter by status" onchange="setBusinessRequestStatusFilter(this.value)">
+          <option value="all" ${admState.businessRequestStatusFilter === 'all' ? 'selected' : ''}>All Statuses</option>
+          <option value="Pending" ${admState.businessRequestStatusFilter === 'Pending' ? 'selected' : ''}>Pending</option>
+          <option value="Under Review" ${admState.businessRequestStatusFilter === 'Under Review' ? 'selected' : ''}>Under Review</option>
+          <option value="Approved" ${admState.businessRequestStatusFilter === 'Approved' ? 'selected' : ''}>Approved</option>
+          <option value="Rejected" ${admState.businessRequestStatusFilter === 'Rejected' ? 'selected' : ''}>Rejected</option>
+        </select>
+        ${(admState.businessRequestSearch || admState.businessRequestTypeFilter !== 'all' || admState.businessRequestStatusFilter !== 'all') ? `
+          <button type="button" class="adm-btn-secondary" style="height:34px; padding:0 12px; font-size:12px;" onclick="clearBusinessRequestFilters()">Clear Filters</button>
+        ` : ''}
+      </div>
+
+      <div class="adm-table-wrap">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th style="text-align:left;">Request ID</th>
+              <th style="text-align:left;">Business Name</th>
+              <th style="text-align:left;">Email &amp; Phone</th>
+              <th style="text-align:left;">Request Type</th>
+              <th style="text-align:left;">Submitted</th>
+              <th style="text-align:left;">Status</th>
+              <th style="text-align:left;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pageItems.length === 0 ? `
+              <tr><td colspan="7" style="text-align:center; padding:28px; color:#64748B;">No business requests match the current filter.</td></tr>
+            ` : pageItems.map(r => `
+              <tr>
+                <td style="vertical-align:middle; white-space:nowrap;">
+                  <strong class="adm-trk-code">${esc(r.referenceId)}</strong>
+                </td>
+                <td style="vertical-align:middle;">
+                  <strong style="display:block; color:#0F172A;">${esc(r.companyName)}</strong>
+                  <div style="font-size:11px; color:#64748B; margin-top:2px;">Contact: ${esc(r.contactName)}</div>
+                </td>
+                <td style="vertical-align:middle;">
+                  <div style="font-size:12.2px; color:#1E293B; word-break:break-word;">${esc(r.email)}</div>
+                  <div style="font-size:11px; color:#64748B; margin-top:2px;">${esc(r.phone)}</div>
+                </td>
+                <td style="vertical-align:middle;">
+                  <span style="font-size:12px; font-weight:600; color:#334155;">${esc(r.requestTypeLabel)}</span>
+                </td>
+                <td class="adm-cell-muted" style="vertical-align:middle;">${esc(formatBizRequestDate(r.createdAt))}</td>
+                <td style="vertical-align:middle;">
+                  <span class="adm-status-pill ${statusPillClass(r.status)}">${esc(r.status)}</span>
+                </td>
+                <td style="vertical-align:middle;">
+                  <div class="adm-biz-actions">
+                    <button type="button" class="adm-btn-xs" onclick="viewBusinessRequest('${esc(r.referenceId)}')">View</button>
+                    <button type="button" class="adm-btn-xs approve" onclick="updateBusinessRequestStatus('${esc(r.referenceId)}', 'Approved')">Approve</button>
+                    <button type="button" class="adm-btn-xs reject" onclick="updateBusinessRequestStatus('${esc(r.referenceId)}', 'Rejected')">Reject</button>
+                    <select class="adm-inline-select" aria-label="Update status for ${esc(r.referenceId)}" style="height:27px; font-size:11.5px; padding:0 6px; min-width:112px;" onchange="updateBusinessRequestStatus('${esc(r.referenceId)}', this.value)">
+                      ${['Pending', 'Under Review', 'Approved', 'Rejected'].map(st => `<option value="${st}" ${r.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                    </select>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+      ${renderPaginationBar(pageKey, totalCount, page, pageSize, totalPages, startIdx, endIdx)}
+    </div>
+  `;
+}
+
+function viewBusinessRequest(refId) {
+  admState.selectedBusinessRequestId = refId;
+  renderCurrentRouteView();
+  const detailEl = document.getElementById('admSelectedBusinessRequestDetail');
+  if (detailEl) detailEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closeBusinessRequestDetail() {
+  admState.selectedBusinessRequestId = null;
+  renderCurrentRouteView();
+}
+
+function setBusinessRequestSearch(val) {
+  admState.businessRequestSearch = val || '';
+  const route = ADMIN_ROUTES[admState.currentPath];
+  const pageKey = `business-requests-${route?.subView || 'all'}`;
+  if (admState.pagination[pageKey]) admState.pagination[pageKey].page = 1;
+  renderCurrentRouteView();
+  const input = document.getElementById('bizReqSearchInput');
+  if (input) {
+    input.focus();
+    const len = input.value.length;
+    input.setSelectionRange(len, len);
+  }
+}
+
+function setBusinessRequestTypeFilter(val) {
+  admState.businessRequestTypeFilter = val || 'all';
+  const route = ADMIN_ROUTES[admState.currentPath];
+  const pageKey = `business-requests-${route?.subView || 'all'}`;
+  if (admState.pagination[pageKey]) admState.pagination[pageKey].page = 1;
+  renderCurrentRouteView();
+}
+
+function setBusinessRequestStatusFilter(val) {
+  admState.businessRequestStatusFilter = val || 'all';
+  const route = ADMIN_ROUTES[admState.currentPath];
+  const pageKey = `business-requests-${route?.subView || 'all'}`;
+  if (admState.pagination[pageKey]) admState.pagination[pageKey].page = 1;
+  renderCurrentRouteView();
+}
+
+function clearBusinessRequestFilters() {
+  admState.businessRequestSearch = '';
+  admState.businessRequestTypeFilter = 'all';
+  admState.businessRequestStatusFilter = 'all';
+  const route = ADMIN_ROUTES[admState.currentPath];
+  const pageKey = `business-requests-${route?.subView || 'all'}`;
+  if (admState.pagination[pageKey]) admState.pagination[pageKey].page = 1;
+  renderCurrentRouteView();
+}
+
+async function updateBusinessRequestStatus(refId, status, adminNotes) {
+  try {
+    const body = { referenceId: refId, status };
+    if (typeof adminNotes === 'string' && adminNotes.trim()) {
+      body.adminNotes = adminNotes.trim();
+    }
+    const res = await fetch('/api/admin/update-status', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Key': ADMIN_API_KEY
+      },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok) {
+      showAdminToast((data && data.error) || `Failed to update ${refId} (HTTP ${res.status})`);
+      return false;
+    }
+    showAdminToast(`Request ${refId} updated to ${status}`);
+    await fetchAdminBackendData();
+    return true;
+  } catch (_) {
+    showAdminToast(`Network error while updating ${refId}`);
+    return false;
+  }
+}
+
+async function saveBusinessRequestDetail(refId, forcedStatus) {
+  const statusEl = document.getElementById('bizDetailStatusSelect');
+  const notesEl = document.getElementById('bizDetailAdminNotes');
+  const status = forcedStatus || (statusEl ? statusEl.value : 'Pending');
+  const notes = notesEl ? notesEl.value : '';
+  await updateBusinessRequestStatus(refId, status, notes);
+}
+
+/* ==========================================================================
    5. CUSTOMERS SECTION
    ========================================================================== */
 function renderCustomersSection(container) {
   const customerMap = new Map();
 
-  // Aggregate from real business accounts, business enquiries, pickups, quotes, and shipments
+  // Aggregate from real customer accounts, business accounts, business enquiries, pickups, quotes, and shipments
+  (admState.userAccounts || []).forEach(u => {
+    const key = (u.email || u.name || u.id).toLowerCase();
+    customerMap.set(key, {
+      id: u.id || 'TRISYS-USR',
+      name: u.name || u.email,
+      company: u.source || 'Customer Portal Login',
+      email: u.email || '—',
+      phone: u.phone || '—',
+      gstin: u.adminNotes || 'Portal Account Verified',
+      adminNotes: u.adminNotes || '',
+      type: u.accountType || 'Customer',
+      role: u.role || 'customer',
+      status: u.status || 'Active',
+      permissions: u.permissions || { canViewTasks: true, canSubmitWork: true, canRequestQuotes: true, canBookPickups: true, canTrackShipments: true },
+      shipmentsCount: 0,
+      lastRoute: u.lastRoute || 'Portal Ready',
+      canManageAccess: true
+    });
+  });
+
   (admState.businessAccounts || []).forEach(acc => {
     const key = (acc.email || acc.companyName || acc.referenceId).toLowerCase();
     customerMap.set(key, {
@@ -1528,7 +2254,8 @@ function renderCustomersSection(container) {
       type: 'Business Account',
       status: acc.status || 'Approved',
       shipmentsCount: 1,
-      lastRoute: acc.primaryCorridors || 'Global'
+      lastRoute: acc.primaryCorridors || 'Global',
+      canManageAccess: true
     });
   });
 
@@ -1628,6 +2355,10 @@ function renderCustomersSection(container) {
 
   let customers = Array.from(customerMap.values());
   const allCustomers = customers;
+  if (admState.customerStatusFilter && admState.customerStatusFilter !== 'all') {
+    const sf = admState.customerStatusFilter.toLowerCase();
+    customers = customers.filter(c => String(c.status || 'Active').toLowerCase() === sf);
+  }
   if (admState.filterText) {
     const q = admState.filterText.toLowerCase();
     customers = customers.filter(c =>
@@ -1642,6 +2373,55 @@ function renderCustomersSection(container) {
 
   const pageKey = 'customers-list';
   const { pageItems, page, pageSize, totalPages, startIdx, endIdx, totalCount } = getPaginatedSlice(pageKey, customers, 5);
+
+  const editingCust = admState.editingCustomerKey
+    ? allCustomers.find(c => (c.email || c.id).toLowerCase() === admState.editingCustomerKey.toLowerCase())
+    : null;
+  const editCustPerms = editingCust?.permissions || { canViewTasks: true, canSubmitWork: true, canRequestQuotes: true, canBookPickups: true, canTrackShipments: true };
+  const editCustCardHtml = editingCust ? `
+    <div class="adm-card" style="margin-bottom:16px; border:1.5px solid #CBD5E1;">
+      <div class="adm-card-header">
+        <h2 class="adm-card-title">Edit Customer Profile &amp; Permissions — ${esc(editingCust.name)} (${esc(editingCust.id)})</h2>
+        <button type="button" class="adm-btn-secondary" style="height:30px; padding:0 12px; font-size:12px;" onclick="closeCustomerEditPanel()">Close</button>
+      </div>
+      <form onsubmit="event.preventDefault(); saveCustomerEditPanel();" class="adm-form-grid" style="margin-top:8px;">
+        <input type="hidden" id="editCustId" value="${esc(editingCust.id)}">
+        <input type="hidden" id="editCustEmail" value="${esc(editingCust.email !== '—' ? editingCust.email : '')}">
+        <div class="adm-field">
+          <label for="editCustName">Full Name</label>
+          <input type="text" id="editCustName" value="${esc(editingCust.name)}" required>
+        </div>
+        <div class="adm-field">
+          <label for="editCustPhone">Phone Number</label>
+          <input type="text" id="editCustPhone" value="${esc(editingCust.phone !== '—' ? editingCust.phone : '')}">
+        </div>
+        <div class="adm-field">
+          <label for="editCustStatus">Account Status</label>
+          <select id="editCustStatus">
+            ${['Active', 'Inactive', 'Pending', 'Suspended', 'Blocked'].map(st => `<option value="${st}" ${String(editingCust.status || 'Active').toLowerCase() === st.toLowerCase() ? 'selected' : ''}>${st}</option>`).join('')}
+          </select>
+        </div>
+        <div class="adm-field">
+          <label for="editCustNotes">Admin Notes / KYC Remark</label>
+          <input type="text" id="editCustNotes" value="${esc(editingCust.adminNotes || '')}" placeholder="Internal verification or access notes">
+        </div>
+        <div class="adm-field full">
+          <label style="margin-bottom:6px; display:block;">Customer Feature Permissions (Role: Customer)</label>
+          <div style="display:flex; flex-wrap:wrap; gap:14px; padding:12px 14px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; font-size:12.5px;">
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="permCanViewTasks" ${editCustPerms.canViewTasks !== false ? 'checked' : ''}> View Assigned Tasks</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="permCanSubmitWork" ${editCustPerms.canSubmitWork !== false ? 'checked' : ''}> Submit Completed Work</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="permCanRequestQuotes" ${editCustPerms.canRequestQuotes !== false ? 'checked' : ''}> Request Quotes</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="permCanBookPickups" ${editCustPerms.canBookPickups !== false ? 'checked' : ''}> Schedule Pickups</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="permCanTrackShipments" ${editCustPerms.canTrackShipments !== false ? 'checked' : ''}> Track Shipments</label>
+          </div>
+        </div>
+        <div class="adm-field full" style="display:flex; justify-content:flex-end; gap:10px;">
+          <button type="button" class="adm-btn-secondary" onclick="closeCustomerEditPanel()">Cancel</button>
+          <button type="submit" class="adm-btn-new">Save Customer Profile &amp; Permissions</button>
+        </div>
+      </form>
+    </div>
+  ` : '';
 
   const selCust = admState.selectedRecord?.type === 'customer'
     ? allCustomers.find(c => c.id === admState.selectedRecord.id || c.name === admState.selectedRecord.id)
@@ -1671,11 +2451,16 @@ function renderCustomersSection(container) {
 
   container.innerHTML = `
     ${custBannerHtml}
+    ${editCustCardHtml}
     <div class="adm-card">
-      <div class="adm-card-header">
-        <h2 class="adm-card-title">Customer Directory &amp; Shipment History (${totalCount})</h2>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <label for="pageSize-${pageKey}" style="font-size:12px; color:#64748B; font-weight:600;">Rows per page:</label>
+      <div class="adm-card-header" style="flex-wrap:wrap; gap:10px;">
+        <h2 class="adm-card-title">Customer Directory &amp; Access Control (${totalCount})</h2>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <select class="adm-page-size-select" onchange="admState.customerStatusFilter = this.value; admState.pagination['${pageKey}'] = 1; renderCurrentRouteView();" aria-label="Filter by customer status">
+            ${['all', 'Active', 'Inactive', 'Pending', 'Suspended', 'Blocked'].map(st => `<option value="${st}" ${admState.customerStatusFilter === st ? 'selected' : ''}>${st === 'all' ? 'All Statuses' : st}</option>`).join('')}
+          </select>
+          <button type="button" class="adm-btn-new" style="height:30px; padding:0 12px; font-size:12px;" onclick="navigateAdmin('/admin/assignments')">+ Assign Work</button>
+          <label for="pageSize-${pageKey}" style="font-size:12px; color:#64748B; font-weight:600;">Rows:</label>
           <select id="pageSize-${pageKey}" class="adm-page-size-select" onchange="setAdminPageSize('${pageKey}', this.value)">
             ${[5, 8, 10, 15].map(sz => `<option value="${sz}" ${pageSize === sz ? 'selected' : ''}>${sz} / page</option>`).join('')}
           </select>
@@ -1685,16 +2470,25 @@ function renderCustomersSection(container) {
         <table class="adm-table adm-table-fit">
           <thead>
             <tr>
-              <th style="width:23%; text-align:left;">Customer</th>
-              <th style="width:24%; text-align:left;">Contact</th>
-              <th style="width:17%; text-align:left;">KYC / GSTIN</th>
-              <th style="width:17%; text-align:left;">Route</th>
-              <th style="width:9%; text-align:left;">Orders</th>
+              <th style="width:20%; text-align:left;">Customer</th>
+              <th style="width:21%; text-align:left;">Contact</th>
+              <th style="width:14%; text-align:left;">KYC / Source</th>
+              <th style="width:14%; text-align:left;">Route</th>
+              <th style="width:6%; text-align:left;">Orders</th>
               <th style="width:10%; text-align:left;">Status</th>
+              <th style="width:15%; text-align:left;">Access Control</th>
             </tr>
           </thead>
           <tbody>
-            ${pageItems.length ? pageItems.map(c => `
+            ${pageItems.length ? pageItems.map(c => {
+              const hasEmail = c.email && c.email !== '—' && c.email.includes('@');
+              const isRestricted = ['inactive', 'suspended', 'blocked', 'disabled', 'rejected'].includes(String(c.status || '').toLowerCase());
+              const isPending = String(c.status || '').toLowerCase().includes('pending');
+              const safeEmail = esc(hasEmail ? c.email : '');
+              const safeId = esc(c.id || '');
+              const safeName = esc(c.name || '');
+              const safePhone = esc(c.phone && c.phone !== '—' ? c.phone : '');
+              return `
               <tr>
                 <td class="adm-cell-ellipsis" title="${esc(c.name)} (${esc(c.id)} • ${esc(c.company)} / ${esc(c.type)})">
                   <strong>${esc(c.name)}</strong>
@@ -1708,8 +2502,20 @@ function renderCustomersSection(container) {
                 <td class="adm-cell-ellipsis" title="${esc(c.lastRoute)}">${esc(c.lastRoute)}</td>
                 <td style="text-align:left;"><strong>${c.shipmentsCount}</strong></td>
                 <td style="text-align:left;"><span class="adm-status-pill ${statusPillClass(c.status)}" title="${esc(c.status)}">${esc(c.status)}</span></td>
-              </tr>
-            `).join('') : `<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748B;">No customers match your search.</td></tr>`}
+                <td style="text-align:left;">
+                  ${(hasEmail || c.canManageAccess) ? `
+                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                      <select class="adm-inline-select" style="height:26px; font-size:11.5px; padding:0 6px; min-width:82px;" onchange="updateCustomerAccessStatus('${safeId}', '${safeEmail}', this.value, '${safeName}', '${safePhone}')" aria-label="Set access status for ${safeName}">
+                        ${['Active', 'Inactive', 'Pending', 'Suspended', 'Blocked'].map(st => `<option value="${st}" ${String(c.status || 'Active').toLowerCase() === st.toLowerCase() ? 'selected' : ''}>${st}</option>`).join('')}
+                      </select>
+                      <button type="button" class="adm-btn-xs" style="height:26px; padding:0 7px; font-size:11px; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE;" onclick="openCustomerEditPanel('${esc(hasEmail ? c.email : c.id)}')">Edit</button>
+                      <button type="button" class="adm-btn-xs ${isRestricted || isPending ? 'approve' : 'reject'}" style="height:26px; padding:0 7px; font-size:11px;" onclick="updateCustomerAccessStatus('${safeId}', '${safeEmail}', '${isRestricted || isPending ? 'Active' : 'Inactive'}', '${safeName}', '${safePhone}')">${isRestricted || isPending ? 'Activate' : 'Deactivate'}</button>
+                      ${c.canManageAccess ? `<button type="button" class="adm-btn-xs" style="height:26px; padding:0 6px; font-size:11px; background:#FEF2F2; color:#B91C1C; border:1px solid #FECACA;" title="Remove customer account" onclick="deleteCustomerAccountAction('${safeId}', '${safeEmail}', '${safeName}')">✕</button>` : ''}
+                    </div>
+                  ` : `<span style="font-size:11px; color:#94A3B8;">No email</span>`}
+                </td>
+              </tr>`;
+            }).join('') : `<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748B;">No customers match your search.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -1717,6 +2523,474 @@ function renderCustomersSection(container) {
     </div>
   `;
 }
+
+async function updateCustomerAccessStatus(id, email, newStatus, name = '', phone = '') {
+  try {
+    const res = await postAdminAction({
+      action: 'update_customer_access',
+      id,
+      email,
+      status: newStatus,
+      name,
+      phone
+    });
+    if (res && res.ok) {
+      if (res.userAccounts) admState.userAccounts = res.userAccounts;
+      if (res.businessAccounts) admState.businessAccounts = res.businessAccounts;
+      showAdminToast(`Updated access for ${name || email || id} to "${newStatus}". Synced with Customer Website!`);
+      renderCurrentRouteView();
+    } else {
+      showAdminToast(res?.error || 'Could not update customer access.');
+    }
+  } catch (err) {
+    showAdminToast('Network error updating customer access.');
+  }
+}
+
+async function deleteCustomerAccountAction(id, email, name = '') {
+  if (!confirm(`Remove portal account for ${name || email || id}? They will immediately lose access to the customer portal.`)) {
+    return;
+  }
+  try {
+    const res = await postAdminAction({
+      action: 'delete_customer_account',
+      id,
+      email
+    });
+    if (res && res.ok) {
+      if (res.userAccounts) admState.userAccounts = res.userAccounts;
+      if (res.businessAccounts) admState.businessAccounts = res.businessAccounts;
+      showAdminToast(`Removed customer account ${name || email || id}.`);
+      renderCurrentRouteView();
+    } else {
+      showAdminToast(res?.error || 'Could not delete customer account.');
+    }
+  } catch (err) {
+    showAdminToast('Network error deleting customer account.');
+  }
+}
+window.updateCustomerAccessStatus = updateCustomerAccessStatus;
+window.deleteCustomerAccountAction = deleteCustomerAccountAction;
+
+function openCustomerEditPanel(key) {
+  admState.editingCustomerKey = key;
+  renderCurrentRouteView();
+}
+
+function closeCustomerEditPanel() {
+  admState.editingCustomerKey = null;
+  renderCurrentRouteView();
+}
+
+async function saveCustomerEditPanel() {
+  const id = (document.getElementById('editCustId')?.value || '').trim();
+  const email = (document.getElementById('editCustEmail')?.value || '').trim();
+  const name = (document.getElementById('editCustName')?.value || '').trim();
+  const phone = (document.getElementById('editCustPhone')?.value || '').trim();
+  const status = (document.getElementById('editCustStatus')?.value || 'Active').trim();
+  const adminNotes = (document.getElementById('editCustNotes')?.value || '').trim();
+  const permissions = {
+    canViewTasks: Boolean(document.getElementById('permCanViewTasks')?.checked),
+    canSubmitWork: Boolean(document.getElementById('permCanSubmitWork')?.checked),
+    canRequestQuotes: Boolean(document.getElementById('permCanRequestQuotes')?.checked),
+    canBookPickups: Boolean(document.getElementById('permCanBookPickups')?.checked),
+    canTrackShipments: Boolean(document.getElementById('permCanTrackShipments')?.checked)
+  };
+  const res = await postAdminAction({
+    action: 'update_customer_access',
+    id,
+    email,
+    name,
+    phone,
+    status,
+    adminNotes,
+    permissions
+  });
+  if (res && res.ok) {
+    admState.editingCustomerKey = null;
+    showAdminToast(`Saved profile & permissions for ${name || email}.`);
+    renderCurrentRouteView();
+  } else {
+    showAdminToast(res?.error || 'Could not update customer profile.');
+  }
+}
+window.openCustomerEditPanel = openCustomerEditPanel;
+window.closeCustomerEditPanel = closeCustomerEditPanel;
+window.saveCustomerEditPanel = saveCustomerEditPanel;
+
+/* ==========================================================================
+   5b. WORK ASSIGNMENTS & TASK MONITORING SECTION
+   ========================================================================== */
+function formatDateDMY(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+  const dmy = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (dmy) return s;
+  return s;
+}
+
+function parseDateDMYToISO(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) {
+    const dd = dmy[1].padStart(2, '0');
+    const mm = dmy[2].padStart(2, '0');
+    const yyyy = dmy[3];
+    if (Number(dd) >= 1 && Number(dd) <= 31 && Number(mm) >= 1 && Number(mm) <= 12) {
+      return `${yyyy}-${mm}-${dd}`;
+    }
+    return '';
+  }
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) return s;
+  return '';
+}
+
+function syncPickerToDmyInput(pickerEl, targetInputId) {
+  const target = document.getElementById(targetInputId);
+  if (target && pickerEl && pickerEl.value) {
+    target.value = formatDateDMY(pickerEl.value);
+  }
+}
+
+function openDmyDatePicker(pickerId, textInputId) {
+  const picker = document.getElementById(pickerId);
+  const txt = document.getElementById(textInputId);
+  if (!picker) return;
+  if (txt && txt.value) {
+    const iso = parseDateDMYToISO(txt.value);
+    if (iso) picker.value = iso;
+  }
+  if (typeof picker.showPicker === 'function') {
+    picker.showPicker();
+  } else {
+    picker.focus();
+    picker.click();
+  }
+}
+window.syncPickerToDmyInput = syncPickerToDmyInput;
+window.openDmyDatePicker = openDmyDatePicker;
+
+function renderWorkAssignmentsSection(container) {
+  const tasks = admState.workAssignments || [];
+  const customers = [
+    ...(admState.userAccounts || []).map(u => ({ id: u.id, name: u.name || u.email, email: u.email, status: u.status || 'Active' })),
+    ...(admState.businessAccounts || []).map(b => ({ id: b.referenceId, name: b.contactName || b.companyName || b.email, email: b.email, status: b.status || 'Active' }))
+  ];
+  const uniqueCustomers = [];
+  const seenEmails = new Set();
+  customers.forEach(c => {
+    const em = (c.email || '').toLowerCase();
+    if (em && !seenEmails.has(em)) {
+      seenEmails.add(em);
+      uniqueCustomers.push(c);
+    }
+  });
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const kpiTotal = tasks.length;
+  const kpiActive = tasks.filter(t => ['Assigned', 'In Progress'].includes(t.status)).length;
+  const kpiSubmitted = tasks.filter(t => t.status === 'Submitted').length;
+  const kpiApproved = tasks.filter(t => ['Approved', 'Completed'].includes(t.status)).length;
+  const kpiOverdue = tasks.filter(t => t.deadline && t.deadline < todayStr && !['Approved', 'Completed'].includes(t.status)).length;
+
+  let filtered = tasks;
+  if (admState.assignmentStatusFilter && admState.assignmentStatusFilter !== 'all') {
+    filtered = filtered.filter(t => String(t.status || '').toLowerCase() === admState.assignmentStatusFilter.toLowerCase());
+  }
+  if (admState.filterText) {
+    const q = admState.filterText.toLowerCase();
+    filtered = filtered.filter(t =>
+      (t.id || '').toLowerCase().includes(q) ||
+      (t.title || '').toLowerCase().includes(q) ||
+      (t.description || '').toLowerCase().includes(q) ||
+      (t.assignedToName || '').toLowerCase().includes(q) ||
+      (t.assignedToEmail || '').toLowerCase().includes(q) ||
+      (t.priority || '').toLowerCase().includes(q) ||
+      (t.status || '').toLowerCase().includes(q)
+    );
+  }
+
+  const editingTask = admState.editingTaskId
+    ? tasks.find(t => t.id === admState.editingTaskId)
+    : null;
+  const reviewingTask = admState.reviewingTaskId
+    ? tasks.find(t => t.id === admState.reviewingTaskId)
+    : null;
+
+  const reviewCardHtml = reviewingTask ? `
+    <div class="adm-card" style="margin-bottom:16px; border:1.5px solid #2563EB;">
+      <div class="adm-card-header">
+        <h2 class="adm-card-title">Review Customer Submission — ${esc(reviewingTask.id)}: ${esc(reviewingTask.title)}</h2>
+        <button type="button" class="adm-btn-secondary" style="height:30px; padding:0 12px; font-size:12px;" onclick="closeReviewTaskPanel()">Close</button>
+      </div>
+      <div class="adm-detail-grid" style="margin-bottom:14px;">
+        <div><strong>Assigned Customer</strong>${esc(reviewingTask.assignedToName)} (${esc(reviewingTask.assignedToEmail)})</div>
+        <div><strong>Priority / Deadline</strong>${esc(reviewingTask.priority)} • Due ${esc(formatDateDMY(reviewingTask.deadline) || '—')}</div>
+        <div><strong>Current Status</strong>${esc(reviewingTask.status)} (${Number(reviewingTask.progressPct) || 0}%)</div>
+        <div><strong>Submitted At</strong>${esc(reviewingTask.submittedAt ? reviewingTask.submittedAt.slice(0, 16).replace('T', ' ') : 'Not submitted yet')}</div>
+      </div>
+      <div style="padding:12px 14px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; margin-bottom:14px; font-size:13px;">
+        <div style="font-weight:700; color:#0F172A; margin-bottom:4px;">Customer Submission Notes:</div>
+        <div style="color:#334155; white-space:pre-wrap;">${esc(reviewingTask.submissionNotes || 'No submission notes entered yet.')}</div>
+        ${reviewingTask.submissionUrl ? `<div style="margin-top:6px;"><strong>Deliverable Reference / Link:</strong> ${esc(reviewingTask.submissionUrl)}</div>` : ''}
+      </div>
+      <form onsubmit="event.preventDefault();" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="adm-field full">
+          <label for="revTaskFeedback">Admin Feedback (visible on Customer Dashboard)</label>
+          <textarea id="revTaskFeedback" rows="2" placeholder="Enter approval remarks or revision instructions...">${esc(reviewingTask.adminFeedback || '')}</textarea>
+        </div>
+        <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+          <button type="button" class="adm-btn-secondary" onclick="closeReviewTaskPanel()">Cancel</button>
+          <button type="button" class="adm-btn-xs reject" style="height:36px; padding:0 16px; font-size:12.5px;" onclick="submitTaskReview('${esc(reviewingTask.id)}', 'Rejected')">Reject &amp; Request Revision</button>
+          <button type="button" class="adm-btn-xs approve" style="height:36px; padding:0 16px; font-size:12.5px;" onclick="submitTaskReview('${esc(reviewingTask.id)}', 'Approved')">Approve Submission</button>
+        </div>
+      </form>
+    </div>
+  ` : '';
+
+  const pageKey = 'work-assignments-list';
+  const { pageItems, page, pageSize, totalPages, startIdx, endIdx, totalCount } = getPaginatedSlice(pageKey, filtered, 8);
+
+  const priorityBadge = (p) => {
+    const low = String(p || 'Medium').toLowerCase();
+    if (low === 'urgent') return 'background:#FEF2F2; color:#B91C1C; border:1px solid #FECACA;';
+    if (low === 'high') return 'background:#FFF7ED; color:#C2410C; border:1px solid #FED7AA;';
+    if (low === 'low') return 'background:#F1F5F9; color:#475569; border:1px solid #CBD5E1;';
+    return 'background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE;';
+  };
+
+  container.innerHTML = `
+    <div class="adm-biz-kpi-strip" style="margin-bottom:16px;">
+      <div class="adm-biz-kpi"><span class="adm-biz-kpi-label">Total Tasks</span><span class="adm-biz-kpi-val">${kpiTotal}</span></div>
+      <div class="adm-biz-kpi"><span class="adm-biz-kpi-label">Active / In Progress</span><span class="adm-biz-kpi-val" style="color:#2563EB;">${kpiActive}</span></div>
+      <div class="adm-biz-kpi"><span class="adm-biz-kpi-label">Awaiting Review</span><span class="adm-biz-kpi-val" style="color:var(--adm-amber-text);">${kpiSubmitted}</span></div>
+      <div class="adm-biz-kpi"><span class="adm-biz-kpi-label">Approved</span><span class="adm-biz-kpi-val" style="color:var(--adm-green-text);">${kpiApproved}</span></div>
+      <div class="adm-biz-kpi"><span class="adm-biz-kpi-label">Overdue</span><span class="adm-biz-kpi-val" style="color:#B91C1C;">${kpiOverdue}</span></div>
+    </div>
+
+    ${reviewCardHtml}
+
+    <div class="adm-card" style="margin-bottom:16px;">
+      <div class="adm-card-header">
+        <h2 class="adm-card-title">${editingTask ? `Edit Assignment — ${esc(editingTask.id)}` : 'Assign New Task to Customer'}</h2>
+        ${editingTask ? `<button type="button" class="adm-btn-secondary" style="height:30px; padding:0 12px; font-size:12px;" onclick="resetWorkAssignmentForm()">+ New Task</button>` : ''}
+      </div>
+      <form onsubmit="event.preventDefault(); saveWorkAssignmentForm();" class="adm-form-grid">
+        <input type="hidden" id="waTaskId" value="${esc(editingTask?.id || '')}">
+        <div class="adm-field">
+          <label for="waTitle">Task Title *</label>
+          <input type="text" id="waTitle" value="${esc(editingTask?.title || '')}" placeholder="e.g., Upload Export KYC & Commercial Invoice" required>
+        </div>
+        <div class="adm-field">
+          <label for="waCustomer">Assign to Customer *</label>
+          <select id="waCustomer" required>
+            <option value="">Select registered customer...</option>
+            ${uniqueCustomers.map(c => `<option value="${esc(c.email)}" ${(editingTask?.assignedToEmail || '').toLowerCase() === c.email.toLowerCase() ? 'selected' : ''}>${esc(c.name)} (${esc(c.email)}) — ${esc(c.status)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="adm-field">
+          <label for="waPriority">Priority</label>
+          <select id="waPriority">
+            ${['Low', 'Medium', 'High', 'Urgent'].map(pr => `<option value="${pr}" ${(editingTask?.priority || 'Medium') === pr ? 'selected' : ''}>${pr}</option>`).join('')}
+          </select>
+        </div>
+        <div class="adm-field">
+          <label for="waStartDate">Start Date (DD/MM/YYYY)</label>
+          <div style="position:relative; display:flex; align-items:center;">
+            <input type="text" id="waStartDate" value="${esc(formatDateDMY(editingTask?.startDate || todayStr))}" placeholder="DD/MM/YYYY" pattern="\d{2}/\d{2}/\d{4}" maxlength="10" style="width:100%; padding-right:36px;">
+            <input type="date" id="waStartDatePicker" value="${esc(editingTask?.startDate || todayStr)}" onchange="syncPickerToDmyInput(this, 'waStartDate')" style="position:absolute; right:6px; width:24px; height:24px; opacity:0; pointer-events:none;" tabindex="-1" aria-hidden="true">
+            <button type="button" onclick="openDmyDatePicker('waStartDatePicker', 'waStartDate')" title="Pick Start Date" style="position:absolute; right:6px; background:none; border:none; cursor:pointer; padding:4px; color:#475569; display:inline-flex; align-items:center;" aria-label="Open start date calendar">📅</button>
+          </div>
+        </div>
+        <div class="adm-field">
+          <label for="waDeadline">Deadline (DD/MM/YYYY) *</label>
+          <div style="position:relative; display:flex; align-items:center;">
+            <input type="text" id="waDeadline" value="${esc(formatDateDMY(editingTask?.deadline || ''))}" placeholder="DD/MM/YYYY" pattern="\d{2}/\d{2}/\d{4}" maxlength="10" style="width:100%; padding-right:36px;" required>
+            <input type="date" id="waDeadlinePicker" value="${esc(editingTask?.deadline || '')}" onchange="syncPickerToDmyInput(this, 'waDeadline')" style="position:absolute; right:6px; width:24px; height:24px; opacity:0; pointer-events:none;" tabindex="-1" aria-hidden="true">
+            <button type="button" onclick="openDmyDatePicker('waDeadlinePicker', 'waDeadline')" title="Pick Deadline" style="position:absolute; right:6px; background:none; border:none; cursor:pointer; padding:4px; color:#475569; display:inline-flex; align-items:center;" aria-label="Open deadline calendar">📅</button>
+          </div>
+        </div>
+        ${editingTask ? `
+          <div class="adm-field">
+            <label for="waStatus">Task Status</label>
+            <select id="waStatus">
+              ${['Assigned', 'In Progress', 'Submitted', 'Approved', 'Rejected'].map(st => `<option value="${st}" ${editingTask.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+            </select>
+          </div>
+        ` : ''}
+        <div class="adm-field full">
+          <label for="waDesc">Task Description &amp; Instructions</label>
+          <textarea id="waDesc" rows="2" placeholder="Describe deliverables, requirements, and expected completion format...">${esc(editingTask?.description || '')}</textarea>
+        </div>
+        <div class="adm-field full" style="display:flex; justify-content:flex-end; gap:10px;">
+          ${editingTask ? `<button type="button" class="adm-btn-secondary" onclick="resetWorkAssignmentForm()">Cancel Edit</button>` : ''}
+          <button type="submit" class="adm-btn-new">${editingTask ? 'Save Assignment Changes' : '+ Create &amp; Assign Task'}</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="adm-card">
+      <div class="adm-card-header" style="flex-wrap:wrap; gap:10px;">
+        <h2 class="adm-card-title">Assigned Work &amp; Customer Submissions (${totalCount})</h2>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <select class="adm-page-size-select" onchange="admState.assignmentStatusFilter = this.value; admState.pagination['${pageKey}'] = 1; renderCurrentRouteView();" aria-label="Filter tasks by status">
+            ${['all', 'Assigned', 'In Progress', 'Submitted', 'Approved', 'Rejected'].map(st => `<option value="${st}" ${admState.assignmentStatusFilter === st ? 'selected' : ''}>${st === 'all' ? 'All Statuses' : st}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="adm-table-wrap-noflow">
+        <table class="adm-table adm-table-fit">
+          <thead>
+            <tr>
+              <th style="width:22%; text-align:left;">Task</th>
+              <th style="width:18%; text-align:left;">Customer</th>
+              <th style="width:9%; text-align:left;">Priority</th>
+              <th style="width:13%; text-align:left;">Dates</th>
+              <th style="width:11%; text-align:left;">Progress</th>
+              <th style="width:10%; text-align:left;">Status</th>
+              <th style="width:17%; text-align:left;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pageItems.length ? pageItems.map(t => {
+              const isOverdue = t.deadline && t.deadline < todayStr && !['Approved', 'Completed'].includes(t.status);
+              const pct = Math.max(0, Math.min(100, Number(t.progressPct) || 0));
+              return `
+                <tr>
+                  <td class="adm-cell-ellipsis" title="${esc(t.title)} — ${esc(t.description || '')}">
+                    <strong>${esc(t.title)}</strong>
+                    <div style="font-size:11px; color:#64748B; margin-top:2px;">${esc(t.id)}${t.submissionNotes ? ' • Has submission' : ''}</div>
+                  </td>
+                  <td class="adm-cell-ellipsis" title="${esc(t.assignedToName)} (${esc(t.assignedToEmail)})">
+                    <div>${esc(t.assignedToName)}</div>
+                    <div style="font-size:11px; color:#64748B;">${esc(t.assignedToEmail)}</div>
+                  </td>
+                  <td><span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; ${priorityBadge(t.priority)}">${esc(t.priority)}</span></td>
+                  <td style="font-size:11.5px;">
+                    <div>Start: ${esc(formatDateDMY(t.startDate) || '—')}</div>
+                    <div style="color:${isOverdue ? '#DC2626; font-weight:700;' : '#475569;'}">Due: ${esc(formatDateDMY(t.deadline) || '—')}${isOverdue ? ' (Overdue)' : ''}</div>
+                  </td>
+                  <td>
+                    <div style="font-size:11.5px; font-weight:700; margin-bottom:3px;">${pct}%</div>
+                    <div style="height:6px; background:#E2E8F0; border-radius:999px; overflow:hidden;"><div style="height:100%; width:${pct}%; background:${t.status === 'Approved' ? '#10B981' : '#EA1D25'};"></div></div>
+                  </td>
+                  <td><span class="adm-status-pill ${statusPillClass(t.status)}">${esc(t.status)}</span></td>
+                  <td>
+                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                      <button type="button" class="adm-btn-xs approve" style="height:26px; padding:0 8px; font-size:11px;" onclick="openReviewTaskPanel('${esc(t.id)}')">Review</button>
+                      <button type="button" class="adm-btn-xs" style="height:26px; padding:0 7px; font-size:11px; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE;" onclick="editWorkAssignment('${esc(t.id)}')">Edit</button>
+                      <button type="button" class="adm-btn-xs" style="height:26px; padding:0 6px; font-size:11px; background:#FEF2F2; color:#B91C1C; border:1px solid #FECACA;" onclick="deleteWorkAssignmentAction('${esc(t.id)}')">✕</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('') : `<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748B;">No work assignments created yet. Use the form above to assign a task to a customer.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      ${renderPaginationBar(pageKey, totalCount, page, pageSize, totalPages, startIdx, endIdx)}
+    </div>
+  `;
+}
+
+async function saveWorkAssignmentForm() {
+  const id = (document.getElementById('waTaskId')?.value || '').trim();
+  const title = (document.getElementById('waTitle')?.value || '').trim();
+  const assignedToEmail = (document.getElementById('waCustomer')?.value || '').trim();
+  const priority = (document.getElementById('waPriority')?.value || 'Medium').trim();
+  const startDateRaw = (document.getElementById('waStartDate')?.value || '').trim();
+  const deadlineRaw = (document.getElementById('waDeadline')?.value || '').trim();
+  const startDate = parseDateDMYToISO(startDateRaw);
+  const deadline = parseDateDMYToISO(deadlineRaw);
+  if (startDateRaw && !startDate) {
+    showAdminToast('Please enter Start Date in DD/MM/YYYY format (e.g. 04/12/2026).');
+    return;
+  }
+  if (!deadline) {
+    showAdminToast('Please enter a valid Deadline in DD/MM/YYYY format (e.g. 15/12/2026).');
+    return;
+  }
+  const description = (document.getElementById('waDesc')?.value || '').trim();
+  const statusEl = document.getElementById('waStatus');
+  const payload = {
+    action: id ? 'update_work_assignment' : 'create_work_assignment',
+    id,
+    title,
+    assignedToEmail,
+    priority,
+    startDate,
+    deadline,
+    description
+  };
+  if (statusEl) payload.status = statusEl.value;
+  const res = await postAdminAction(payload);
+  if (res && res.ok) {
+    admState.editingTaskId = null;
+    showAdminToast(id ? `Updated assignment ${id}.` : `Assigned "${title}" to ${assignedToEmail}!`);
+    renderCurrentRouteView();
+  } else {
+    showAdminToast(res?.error || 'Could not save work assignment.');
+  }
+}
+
+function editWorkAssignment(taskId) {
+  admState.editingTaskId = taskId;
+  renderCurrentRouteView();
+}
+
+function resetWorkAssignmentForm() {
+  admState.editingTaskId = null;
+  renderCurrentRouteView();
+}
+
+function openReviewTaskPanel(taskId) {
+  admState.reviewingTaskId = taskId;
+  renderCurrentRouteView();
+}
+
+function closeReviewTaskPanel() {
+  admState.reviewingTaskId = null;
+  renderCurrentRouteView();
+}
+
+async function submitTaskReview(taskId, decision) {
+  const adminFeedback = (document.getElementById('revTaskFeedback')?.value || '').trim();
+  const res = await postAdminAction({
+    action: 'review_work_submission',
+    taskId,
+    decision,
+    adminFeedback
+  });
+  if (res && res.ok) {
+    admState.reviewingTaskId = null;
+    showAdminToast(`Task ${taskId} marked as ${decision}. Customer notified!`);
+    renderCurrentRouteView();
+  } else {
+    showAdminToast(res?.error || 'Could not submit review.');
+  }
+}
+
+async function deleteWorkAssignmentAction(taskId) {
+  if (!confirm(`Delete work assignment ${taskId}?`)) return;
+  const res = await postAdminAction({ action: 'delete_work_assignment', taskId });
+  if (res && res.ok) {
+    showAdminToast(`Deleted work assignment ${taskId}.`);
+    renderCurrentRouteView();
+  } else {
+    showAdminToast(res?.error || 'Could not delete assignment.');
+  }
+}
+window.saveWorkAssignmentForm = saveWorkAssignmentForm;
+window.editWorkAssignment = editWorkAssignment;
+window.resetWorkAssignmentForm = resetWorkAssignmentForm;
+window.openReviewTaskPanel = openReviewTaskPanel;
+window.closeReviewTaskPanel = closeReviewTaskPanel;
+window.submitTaskReview = submitTaskReview;
+window.deleteWorkAssignmentAction = deleteWorkAssignmentAction;
 
 /* ==========================================================================
    6. RATES & PRICING SECTION
@@ -3507,7 +4781,33 @@ function renderCmsSection(container) {
   const pages = admState.store.cmsPages || [];
   const pageKey = 'cms-pages';
   const { pageItems, page, pageSize, totalPages, startIdx, endIdx, totalCount } = getPaginatedSlice(pageKey, pages, 5);
+  const viewingPage = admState.viewingCmsMetaId
+    ? pages.find(item => item.id === admState.viewingCmsMetaId)
+    : null;
+  const seoPreviewHtml = viewingPage ? `
+    <div class="adm-modal-backdrop" onclick="toggleCmsSeoMetaView(null)">
+      <div class="adm-modal" role="dialog" aria-modal="true" aria-labelledby="cmsSeoModalTitle" style="max-width:520px;" onclick="event.stopPropagation()">
+        <div class="adm-modal-header" style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+          <h3 id="cmsSeoModalTitle" style="margin:0; font-size:16px; font-weight:800; color:#0F172A;">SEO Meta Description</h3>
+          <button type="button" class="adm-btn-secondary" style="height:28px; padding:0 10px; font-size:12px;" onclick="toggleCmsSeoMetaView(null)">✕</button>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:10px 0 12px 0;">
+          <span class="adm-trk-code">${esc(viewingPage.id)}</span>
+          <code style="background:#F1F5F9; padding:2px 8px; border-radius:6px; font-size:12px;">${esc(viewingPage.slug)}</code>
+          <span class="adm-status-pill ${statusPillClass(viewingPage.status)}">${esc(viewingPage.status)}</span>
+        </div>
+        <div style="font-size:14px; font-weight:700; color:#0F172A; margin-bottom:8px;">${esc(viewingPage.metaTitle || viewingPage.title)}</div>
+        <div style="font-size:13.5px; color:#334155; line-height:1.6; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:14px;">
+          ${esc(viewingPage.metaDescription || 'No SEO meta description set.')}
+        </div>
+        <div class="adm-modal-actions" style="margin-top:16px;">
+          <button type="button" class="adm-btn-new" onclick="toggleCmsSeoMetaView(null)">Close</button>
+        </div>
+      </div>
+    </div>
+  ` : '';
   container.innerHTML = `
+    ${seoPreviewHtml}
     <div class="adm-card" style="margin-bottom:16px;">
       <div class="adm-card-header">
         <h2 class="adm-card-title">Manage Website Pages &amp; SEO Metadata (${totalCount})</h2>
@@ -3531,7 +4831,9 @@ function renderCmsSection(container) {
                 <td><strong class="adm-trk-code">${esc(p.id)}</strong></td>
                 <td><strong>${esc(p.title)}</strong></td>
                 <td><code>${esc(p.slug)}</code></td>
-                <td class="adm-desc-cell" style="max-width:360px;">${esc(p.metaDescription)}</td>
+                <td>
+                  <button type="button" class="adm-action-btn edit" style="white-space:nowrap;" onclick="toggleCmsSeoMetaView('${esc(p.id)}')">View Description</button>
+                </td>
                 <td>${esc(p.updatedAt)}</td>
                 <td><span class="adm-status-pill ${statusPillClass(p.status)}">${esc(p.status)}</span></td>
                 <td>
@@ -3572,6 +4874,12 @@ function renderCmsSection(container) {
     </div>
   `;
 }
+
+function toggleCmsSeoMetaView(pageId) {
+  admState.viewingCmsMetaId = (pageId && admState.viewingCmsMetaId !== pageId) ? pageId : null;
+  renderCurrentRouteView();
+}
+window.toggleCmsSeoMetaView = toggleCmsSeoMetaView;
 
 async function toggleCmsPagePublish(pageId) {
   const page = (admState.store.cmsPages || []).find(p => p.id === pageId);
@@ -3623,7 +4931,7 @@ function renderBlogSection(container) {
           <thead>
             <tr>
               <th>Image</th>
-              <th>Post Title &amp; Excerpt</th>
+              <th>Post Title</th>
               <th>Category</th>
               <th>Tags</th>
               <th>Published Date</th>
@@ -3634,10 +4942,9 @@ function renderBlogSection(container) {
           <tbody>
             ${pageItems.map(b => `
               <tr>
-                <td><img src="${esc(b.featuredImage || '/assets/card2_parcel.png')}" alt="" style="width:44px; height:44px; object-fit:contain; border-radius:8px; background:#F8FAFC; padding:4px;"></td>
+                <td><img src="${esc(b.featuredImage || '/assets/card2_parcel.png')}" alt="" style="width:52px; height:40px; object-fit:cover; border-radius:8px; background:#FFFFFF; border:1px solid #E2E8F0;"></td>
                 <td class="adm-desc-cell" style="max-width:380px;">
-                  <strong style="color:#111827; display:block;">${esc(b.title)}</strong>
-                  <span style="font-size:11.5px; color:#64748B;">${esc(b.excerpt)}</span>
+                  <strong style="color:#0F172A; font-size:13.5px; display:block;">${esc(b.title)}</strong>
                 </td>
                 <td><strong>${esc(b.category)}</strong></td>
                 <td>${esc(b.tags)}</td>
@@ -3766,7 +5073,10 @@ function renderSettingsSection(container, subView) {
       pollingIntervalSeconds: 3,
       enableAudioAlerts: true,
       defaultCarrier: 'Trisys Express Direct',
-      defaultStatus: 'Pending'
+      defaultStatus: 'Pending',
+      requireLoginForInnerPages: true,
+      allowNewSignups: true,
+      autoApproveCustomers: true
     };
 
     container.innerHTML = `
@@ -3811,7 +5121,7 @@ function renderSettingsSection(container, subView) {
           <div class="adm-sync-stat-card">
             <div class="adm-sync-stat-body">
               <div class="adm-sync-stat-label">Auto-Profiled Customers</div>
-              <div id="statProfiledCustomers" class="adm-sync-stat-val">${(admState.store.shipments || []).length + (admState.pickups || []).length} Registered</div>
+              <div id="statProfiledCustomers" class="adm-sync-stat-val">${(admState.userAccounts || []).length + (admState.businessAccounts || []).length} Registered</div>
             </div>
             <div class="adm-sync-stat-ico" style="background:#FAF5FF; color:#9333EA;">👥</div>
           </div>
@@ -3934,6 +5244,46 @@ function renderSettingsSection(container, subView) {
             </div>
           </div>
 
+          <!-- Section 4: Customer Website Access Control -->
+          <div style="padding:20px; background:#FFFFFF; border:1px solid #E2E8F0; border-radius:10px;">
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid #F1F5F9;">
+              <span style="font-size:17px; line-height:1;">🔐</span>
+              <div>
+                <h3 style="font-size:14px; font-weight:700; color:#0F172A; margin:0;">Customer Website Access Control</h3>
+                <p style="font-size:12px; color:#64748B; margin:2px 0 0 0;">Control login requirements, new customer registrations, and account approval rules on the live customer website.</p>
+              </div>
+            </div>
+
+            <div class="adm-form-grid">
+              <div class="adm-field">
+                <label style="font-weight:600; color:#1E293B;">Require Login for Inner Pages</label>
+                <select data-setting-key="requireLoginForInnerPages" style="height:38px; border:1px solid #CBD5E1; border-radius:8px; padding:0 12px; font-size:13px; background:#fff;">
+                  <option value="true" ${cs.requireLoginForInnerPages !== false ? 'selected' : ''}>Enabled (Customers must sign in to open Quote, Track, Pickup, Rates)</option>
+                  <option value="false" ${cs.requireLoginForInnerPages === false ? 'selected' : ''}>Disabled (Allow guest visitors to browse all customer pages)</option>
+                </select>
+                <span style="font-size:11.5px; color:#64748B; margin-top:3px;">Controls whether the customer navigation bar locks inner pages behind login.</span>
+              </div>
+
+              <div class="adm-field">
+                <label style="font-weight:600; color:#1E293B;">Allow New Customer Sign-Ups</label>
+                <select data-setting-key="allowNewSignups" style="height:38px; border:1px solid #CBD5E1; border-radius:8px; padding:0 12px; font-size:13px; background:#fff;">
+                  <option value="true" ${cs.allowNewSignups !== false ? 'selected' : ''}>Open (Anyone can create a customer account)</option>
+                  <option value="false" ${cs.allowNewSignups === false ? 'selected' : ''}>Closed (Only Admin-approved / existing accounts can sign in)</option>
+                </select>
+                <span style="font-size:11.5px; color:#64748B; margin-top:3px;">Immediately enables or blocks the Sign-Up form on the customer website.</span>
+              </div>
+
+              <div class="adm-field full">
+                <label style="font-weight:600; color:#1E293B;">New Customer Account Approval</label>
+                <select data-setting-key="autoApproveCustomers" style="height:38px; border:1px solid #CBD5E1; border-radius:8px; padding:0 12px; font-size:13px; background:#fff;">
+                  <option value="true" ${cs.autoApproveCustomers !== false ? 'selected' : ''}>Auto-Approve Immediately (Active on sign-up)</option>
+                  <option value="false" ${cs.autoApproveCustomers === false ? 'selected' : ''}>Require Admin Approval (New accounts stay Pending until allowed in Customers)</option>
+                </select>
+                <span style="font-size:11.5px; color:#64748B; margin-top:3px;">When set to Require Admin Approval, new sign-ups must be set to Active in Admin &rarr; Customers before logging in.</span>
+              </div>
+            </div>
+          </div>
+
           <!-- Inline Real-Time Result Notification Banner -->
           <div id="customerSyncFeedbackBox" style="display:none; padding:14px 18px; border-radius:8px; font-size:13px; font-weight:600; line-height:1.45; box-shadow:0 1px 3px rgba(0,0,0,0.04);"></div>
 
@@ -3965,25 +5315,134 @@ function renderSettingsSection(container, subView) {
   }
 
   if (subView === 'roles') {
-    const roles = s.roles || [];
+    const admins = admState.adminUsers || [];
+    const logs = admState.auditLogs || [];
+    const isSuperAdmin = !admState.currentAdmin || admState.currentAdmin.role === 'super_admin';
+    const editingAdmin = admState.editingAdminId
+      ? admins.find(a => a.id === admState.editingAdminId)
+      : null;
+    const edPerms = editingAdmin?.permissions || {
+      canManageCustomers: true,
+      canAssignTasks: true,
+      canReviewSubmissions: true,
+      canManageSettings: false,
+      canViewAuditLogs: true
+    };
+
     container.innerHTML = `
       ${tabsHtml}
-      <div class="adm-card">
-        <div class="adm-card-header"><h2 class="adm-card-title">User Roles &amp; Access Permissions</h2></div>
+      <div class="adm-card" style="margin-bottom:18px;">
+        <div class="adm-card-header">
+          <div>
+            <h2 class="adm-card-title">Role-Based Access Control (Super Admin / Admin / Customer)</h2>
+            <p style="font-size:12px; color:#64748B; margin-top:2px;">Signed in as <strong>${esc(admState.currentAdmin?.email || 'superadmin@trisysexpress.com')}</strong> (${isSuperAdmin ? 'Super Admin — Full Control' : 'Admin — Permission-Scoped'})</p>
+          </div>
+          <button type="button" class="adm-btn-secondary" style="height:30px; padding:0 12px; font-size:12px;" onclick="openAdminLockModal()">Switch Admin Account</button>
+        </div>
+
+        ${isSuperAdmin ? `
+          <form onsubmit="event.preventDefault(); saveAdminUserForm();" class="adm-form-grid" style="margin-bottom:18px; padding:16px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px;">
+            <input type="hidden" id="admUsrId" value="${esc(editingAdmin?.id || '')}">
+            <div class="adm-field">
+              <label for="admUsrName">Admin Name *</label>
+              <input type="text" id="admUsrName" value="${esc(editingAdmin?.name || '')}" placeholder="e.g., Operations Manager" required>
+            </div>
+            <div class="adm-field">
+              <label for="admUsrEmail">Admin Email *</label>
+              <input type="email" id="admUsrEmail" value="${esc(editingAdmin?.email || '')}" placeholder="ops@trisysexpress.com" required>
+            </div>
+            <div class="adm-field">
+              <label for="admUsrRole">Role</label>
+              <select id="admUsrRole">
+                <option value="admin" ${(editingAdmin?.role || 'admin') === 'admin' ? 'selected' : ''}>Admin (Permission-Controlled)</option>
+                <option value="super_admin" ${editingAdmin?.role === 'super_admin' ? 'selected' : ''}>Super Admin (Full System Access)</option>
+              </select>
+            </div>
+            <div class="adm-field">
+              <label for="admUsrStatus">Status</label>
+              <select id="admUsrStatus">
+                <option value="Active" ${(editingAdmin?.status || 'Active') === 'Active' ? 'selected' : ''}>Active</option>
+                <option value="Inactive" ${editingAdmin?.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
+              </select>
+            </div>
+            <div class="adm-field full">
+              <label for="admUsrPassword">${editingAdmin ? 'New Password (leave blank to keep existing)' : 'Password (min 6 characters) *'}</label>
+              <input type="password" id="admUsrPassword" placeholder="${editingAdmin ? 'Optional new password' : 'Set secure admin password'}" ${editingAdmin ? '' : 'required'}>
+            </div>
+            <div class="adm-field full">
+              <label style="margin-bottom:6px; display:block;">Granted Admin Permissions (for Admin role)</label>
+              <div style="display:flex; flex-wrap:wrap; gap:14px; font-size:12.5px;">
+                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="apManageCustomers" ${edPerms.canManageCustomers !== false ? 'checked' : ''}> Manage Customers &amp; Access</label>
+                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="apAssignTasks" ${edPerms.canAssignTasks !== false ? 'checked' : ''}> Assign &amp; Edit Tasks</label>
+                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="apReviewSubmissions" ${edPerms.canReviewSubmissions !== false ? 'checked' : ''}> Review / Approve Submissions</label>
+                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="apManageSettings" ${edPerms.canManageSettings ? 'checked' : ''}> Manage System Settings</label>
+                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="apViewAuditLogs" ${edPerms.canViewAuditLogs !== false ? 'checked' : ''}> View Audit Logs</label>
+              </div>
+            </div>
+            <div class="adm-field full" style="display:flex; justify-content:flex-end; gap:8px;">
+              ${editingAdmin ? `<button type="button" class="adm-btn-secondary" onclick="admState.editingAdminId = null; renderCurrentRouteView();">Cancel Edit</button>` : ''}
+              <button type="submit" class="adm-btn-new">${editingAdmin ? 'Update Admin Account' : '+ Create Admin Account'}</button>
+            </div>
+          </form>
+        ` : `<div style="padding:12px 16px; background:#FEF3C7; border:1px solid #FDE68A; color:#92400E; border-radius:8px; margin-bottom:16px; font-size:12.5px;">Only <strong>Super Admin</strong> accounts can create, modify, or delete administrator accounts and role permissions.</div>`}
+
         <div class="adm-table-wrap">
           <table class="adm-table">
             <thead>
-              <tr><th>Role Name</th><th>Assigned Users</th><th>Granted Module Permissions</th><th>Status</th></tr>
+              <tr><th>Admin</th><th>Role</th><th>Granted Permissions</th><th>Status</th>${isSuperAdmin ? '<th>Actions</th>' : ''}</tr>
             </thead>
             <tbody>
-              ${roles.map(r => `
+              ${admins.map(a => {
+                const p = a.permissions || {};
+                const permLabels = a.role === 'super_admin'
+                  ? 'Full System Access (All Modules + Admin Management)'
+                  : [
+                      p.canManageCustomers ? 'Customers' : null,
+                      p.canAssignTasks ? 'Assign Tasks' : null,
+                      p.canReviewSubmissions ? 'Review Work' : null,
+                      p.canManageSettings ? 'Settings' : null,
+                      p.canViewAuditLogs ? 'Audit Logs' : null
+                    ].filter(Boolean).join(', ') || 'Read-Only';
+                return `
+                  <tr>
+                    <td><strong>${esc(a.name)}</strong><div style="font-size:11px; color:#64748B;">${esc(a.email)}</div></td>
+                    <td><span class="adm-status-pill ${a.role === 'super_admin' ? 'delivered' : 'in-transit'}">${a.role === 'super_admin' ? 'Super Admin' : 'Admin'}</span></td>
+                    <td style="font-size:12px; color:#334155;">${esc(permLabels)}</td>
+                    <td><span class="adm-status-pill ${statusPillClass(a.status || 'Active')}">${esc(a.status || 'Active')}</span></td>
+                    ${isSuperAdmin ? `
+                      <td>
+                        <div style="display:flex; gap:6px;">
+                          <button type="button" class="adm-btn-xs" style="height:26px; padding:0 8px; font-size:11px; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE;" onclick="admState.editingAdminId = '${esc(a.id)}'; renderCurrentRouteView();">Edit</button>
+                          <button type="button" class="adm-btn-xs" style="height:26px; padding:0 7px; font-size:11px; background:#FEF2F2; color:#B91C1C; border:1px solid #FECACA;" onclick="deleteAdminUserAction('${esc(a.id)}', '${esc(a.email)}')">✕</button>
+                        </div>
+                      </td>
+                    ` : ''}
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="adm-card">
+        <div class="adm-card-header"><h2 class="adm-card-title">Admin Activity &amp; Security Audit Log (${logs.length})</h2></div>
+        <div class="adm-table-wrap">
+          <table class="adm-table">
+            <thead>
+              <tr><th>Timestamp</th><th>Actor</th><th>Role</th><th>Action</th><th>Target</th><th>Details</th></tr>
+            </thead>
+            <tbody>
+              ${logs.length ? logs.slice(0, 30).map(l => `
                 <tr>
-                  <td><strong>${esc(r.role)}</strong></td>
-                  <td><strong>${r.usersCount} Users</strong></td>
-                  <td class="adm-desc-cell">${esc(r.permissions)}</td>
-                  <td><span class="adm-status-pill delivered">Active</span></td>
+                  <td style="font-size:11.5px; white-space:nowrap;">${esc((l.timestamp || '').slice(0, 19).replace('T', ' '))}</td>
+                  <td style="font-size:12px;"><strong>${esc(l.actorName || l.actorEmail)}</strong><div style="font-size:11px; color:#64748B;">${esc(l.actorEmail)}</div></td>
+                  <td><span class="adm-status-pill ${l.actorRole === 'super_admin' ? 'delivered' : l.actorRole === 'admin' ? 'in-transit' : 'pending'}">${esc(l.actorRole)}</span></td>
+                  <td style="font-family:monospace; font-size:11.5px;">${esc(l.action)}</td>
+                  <td style="font-size:12px;">${esc(l.target)}</td>
+                  <td style="font-size:12px; color:#475569;">${esc(l.details)}</td>
                 </tr>
-              `).join('')}
+              `).join('') : `<tr><td colspan="6" style="text-align:center; padding:20px; color:#64748B;">No activity logged yet.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -4443,6 +5902,8 @@ async function submitNewAdminShipment() {
   const trk = document.getElementById('nsTrackingNo').value.trim() || 'TRX123456790';
   const customer = document.getElementById('nsCustomer').value.trim() || 'Customer';
   const [toCode, toCountry] = (document.getElementById('nsToCountry').value || 'US|USA').split('|');
+  const email = (document.getElementById('nsEmail')?.value || '').trim();
+  const phone = (document.getElementById('nsPhone')?.value || '').trim();
   const type = document.getElementById('nsType').value || 'Document';
   const weightRaw = document.getElementById('nsWeight').value.trim() || '1.5';
   const weightKg = parseFloat(weightRaw) || 1.5;
@@ -4452,6 +5913,8 @@ async function submitNewAdminShipment() {
     action: 'create_shipment',
     trackingNo: trk,
     customer,
+    email,
+    phone,
     fromCode: 'IN',
     fromCountry: 'India',
     toCode,
@@ -4463,9 +5926,14 @@ async function submitNewAdminShipment() {
 
   if (res && res.ok) {
     admState.store = res.store;
-    renderCurrentRouteView();
+    if (res.userAccounts) admState.userAccounts = res.userAccounts;
+    admState.lastCreatedShipment = {
+      shipment: res.shipment,
+      customerAccount: res.customerAccount || null
+    };
     closeNewShipmentModal();
-    showAdminToast(`Shipment ${res.shipment.trackingNo} created!`);
+    navigateAdmin('/admin/shipments');
+    showAdminToast(`Shipment ${res.shipment.trackingNo} created & linked to customer portal!`);
   }
 }
 
@@ -4691,13 +6159,104 @@ async function saveAdminProfileChanges() {
 function openAdminLockModal() {
   closeAdminTopbarPopovers();
   const modal = document.getElementById('admLockModal');
+  const keyInput = document.getElementById('lkKey');
+  const errEl = document.getElementById('lkError');
+  if (keyInput) keyInput.value = '';
+  if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
   if (modal) modal.hidden = false;
+  if (keyInput) setTimeout(() => keyInput.focus(), 50);
 }
 
-function unlockAdminSession() {
+async function saveAdminUserForm() {
+  const id = (document.getElementById('admUsrId')?.value || '').trim();
+  const name = (document.getElementById('admUsrName')?.value || '').trim();
+  const email = (document.getElementById('admUsrEmail')?.value || '').trim();
+  const role = (document.getElementById('admUsrRole')?.value || 'admin').trim();
+  const status = (document.getElementById('admUsrStatus')?.value || 'Active').trim();
+  const password = (document.getElementById('admUsrPassword')?.value || '').trim();
+  const permissions = {
+    canManageCustomers: Boolean(document.getElementById('apManageCustomers')?.checked),
+    canAssignTasks: Boolean(document.getElementById('apAssignTasks')?.checked),
+    canReviewSubmissions: Boolean(document.getElementById('apReviewSubmissions')?.checked),
+    canManageSettings: Boolean(document.getElementById('apManageSettings')?.checked),
+    canViewAuditLogs: Boolean(document.getElementById('apViewAuditLogs')?.checked)
+  };
+  const res = await postAdminAction({ action: 'save_admin_user', id, name, email, role, status, password, permissions });
+  if (res && res.ok) {
+    admState.editingAdminId = null;
+    showAdminToast(`Saved administrator ${name} (${role}).`);
+    renderCurrentRouteView();
+  } else {
+    showAdminToast(res?.error || 'Could not save administrator account.');
+  }
+}
+
+async function deleteAdminUserAction(id, email) {
+  if (!confirm(`Delete administrator account ${email}?`)) return;
+  const res = await postAdminAction({ action: 'delete_admin_user', id, email });
+  if (res && res.ok) {
+    showAdminToast(`Removed administrator ${email}.`);
+    renderCurrentRouteView();
+  } else {
+    showAdminToast(res?.error || 'Could not delete administrator account.');
+  }
+}
+window.saveAdminUserForm = saveAdminUserForm;
+window.deleteAdminUserAction = deleteAdminUserAction;
+
+async function unlockAdminSession() {
   const modal = document.getElementById('admLockModal');
-  if (modal) modal.hidden = true;
-  showAdminToast(`Welcome back, ${admTopbarState.profile.name}! Session unlocked.`);
+  const emailInput = document.getElementById('lkEmail');
+  const keyInput = document.getElementById('lkKey');
+  const errEl = document.getElementById('lkError');
+  const btn = document.getElementById('lkSubmitBtn');
+  const email = (emailInput?.value || '').trim();
+  const enteredKey = (keyInput?.value || '').trim();
+
+  if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+  if (!enteredKey) {
+    if (errEl) { errEl.hidden = false; errEl.textContent = 'Please enter your administrator password or passkey.'; }
+    return;
+  }
+
+  if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+  try {
+    const res = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: enteredKey })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok) {
+      if (errEl) {
+        errEl.hidden = false;
+        errEl.textContent = (data && data.error) || 'Invalid administrator credentials. Access denied.';
+      }
+      if (keyInput) keyInput.select();
+      return;
+    }
+    if (data.token) {
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token);
+    }
+    if (data.admin) {
+      admState.currentAdmin = data.admin;
+      admTopbarState.profile.name = data.admin.name || 'Admin';
+      admTopbarState.profile.email = data.admin.email || email;
+      admTopbarState.profile.role = data.admin.role === 'super_admin' ? 'Super Admin' : 'Admin';
+      syncAdminProfileUI();
+    }
+    if (modal) modal.hidden = true;
+    if (keyInput) keyInput.value = '';
+    await fetchAdminBackendData();
+    showAdminToast(`Signed in as ${admTopbarState.profile.name} (${admTopbarState.profile.role}).`);
+  } catch (_) {
+    if (errEl) {
+      errEl.hidden = false;
+      errEl.textContent = 'Unable to verify credentials with server. Please try again.';
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Sign In & Unlock'; }
+  }
 }
 
 /* ==========================================================================
@@ -4842,15 +6401,21 @@ async function handleIncomingCustomerActivity(data) {
   const notifTitle = data.action === 'pickup_booked' ? `New Doorstep Pickup: ${data.ref}` :
                      data.action === 'quote_requested' ? `New Instant Quote: ${data.ref}` :
                      data.action === 'service_enquiry' ? `New Service Enquiry: ${data.ref}` :
+                     data.action === 'customer_signup' ? `New Customer Registered: ${data.ref}` :
+                     data.action === 'business_request' ? `New Business Request: ${data.ref}` :
+                     data.action === 'support_ticket' ? `New Support Ticket: ${data.ref}` :
                      `Customer Activity: ${data.ref}`;
   const notifDesc = `${data.customer || 'Customer'} — ${data.route || ''} (${data.details || ''})`;
+  const notifRoute = data.action === 'customer_signup' ? '/admin/customers' :
+                     data.action === 'business_request' ? '/admin/business-requests' :
+                     '/admin/bookings';
 
   admTopbarState.notifications.unshift({
     id: `notif-${Date.now()}`,
     title: notifTitle,
     desc: notifDesc,
     time: 'Just now',
-    route: '/admin/bookings',
+    route: notifRoute,
     unread: true
   });
   admTopbarState.bellViewed = false;
@@ -4874,11 +6439,17 @@ function startAdminAutoPoll() {
   adminAutoPollTimer = setInterval(async () => {
     try {
       const res = await fetch('/api/admin/overview', {
-        headers: { 'X-Admin-Key': ADMIN_API_KEY }
+        headers: getAdminAuthHeaders(false)
       });
       const data = await res.json();
       if (res.ok && data && data.ok) {
-        const fp = `${(data.store?.shipments || []).length}_${(data.pickups || []).length}_${(data.quotes || []).length}_${(data.serviceEnquiries || []).length}_${data.store?.shipments?.[0]?.trackingNo || ''}_${data.pickups?.[0]?.pickupRef || ''}`;
+        const bizSig = [
+          ...(data.businessRecords || []).map(r => `${r.referenceId}:${r.status}:${r.updatedAt || ''}`),
+          ...(data.businessAccounts || []).map(a => `${a.referenceId}:${a.status}:${a.updatedAt || ''}`)
+        ].join('|');
+        const userSig = (data.userAccounts || []).map(u => `${u.id}:${u.status || 'Active'}:${u.updatedAt || ''}`).join('|');
+        const taskSig = (data.workAssignments || []).map(t => `${t.id}:${t.status}:${t.progressPct}:${t.updatedAt || ''}`).join('|');
+        const fp = `${(data.store?.shipments || []).length}_${(data.pickups || []).length}_${(data.quotes || []).length}_${(data.serviceEnquiries || []).length}_${(data.userAccounts || []).length}_${(data.workAssignments || []).length}_${(data.auditLogs || []).length}_${(data.supportEnquiries || []).length}_${(data.customsDocuments || []).length}_${data.store?.shipments?.[0]?.trackingNo || ''}_${data.pickups?.[0]?.pickupRef || ''}_${bizSig}_${userSig}_${taskSig}`;
         if (fp !== lastKnownDataFingerprint) {
           const isInitial = !lastKnownDataFingerprint;
           lastKnownDataFingerprint = fp;
@@ -4915,6 +6486,10 @@ function startAdminAutoPoll() {
           admState.serviceEnquiries = data.serviceEnquiries || [];
           admState.businessAccounts = data.businessAccounts || [];
           admState.businessRecords = data.businessRecords || [];
+          admState.userAccounts = data.userAccounts || [];
+          admState.workAssignments = data.workAssignments || [];
+          admState.auditLogs = data.auditLogs || [];
+          admState.adminUsers = data.adminUsers || [];
           admState.supportEnquiries = data.supportEnquiries || [];
           admState.customsDocuments = data.customsDocuments || [];
           updateDashboardKpiCards();
