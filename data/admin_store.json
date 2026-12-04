@@ -1,6 +1,186 @@
 {
   "shipments": [
     {
+      "trackingNo": "TRISYS-PKP-3C81A5",
+      "date": "04 Dec 2026",
+      "createdAt": "2026-12-04T08:37:57.483064+00:00",
+      "updatedAt": "2026-12-04T08:37:57.483064+00:00",
+      "customer": "anusha",
+      "customerUserId": "TRISYS-USR-095E61",
+      "email": "anusha@gmail.com",
+      "phone": "5537547768",
+      "fromCode": "IN",
+      "fromCountry": "India",
+      "fromCity": "Pickup Point",
+      "toCode": "US",
+      "toCountry": "United States",
+      "toCity": "United States",
+      "type": "Parcel",
+      "weight": "2 kg",
+      "weightKg": 2.0,
+      "carrier": "Trisys Express Direct",
+      "amountInr": 4128,
+      "status": "Pending",
+      "timeAgo": "Just now",
+      "source": "Customer Doorstep Pickup Portal",
+      "pickupAddress": "ran987 yamuna nagar bngalore",
+      "pickupDate": "2026-10-28",
+      "pickupTimeSlot": "10:00 AM – 01:00 PM",
+      "events": [
+        {
+          "timestamp": "2026-12-04 08:37",
+          "status": "Scheduled — Pending Courier Assignment",
+          "location": "ran987 yamuna nagar bngalore",
+          "description": "Customer scheduled doorstep pickup for 2026-10-28 (10:00 AM – 01:00 PM). Auto-registered in Admin."
+        }
+      ]
+    },
+    {
+      "trackingNo": "TRX874377430",
+      "date": "04 Dec 2026",
+      "createdAt": "2026-12-04T06:28:08.567761+00:00",
+      "updatedAt": "2026-12-04T06:28:08.567761+00:00",
+      "customer": "anusha",
+      "customerUserId": "TRISYS-USR-095E61",
+      "email": "anusha@gmail.com",
+      "phone": "8678685678",
+      "fromCode": "IN",
+      "fromCountry": "India",
+      "fromCity": "Mumbai, MH",
+      "toCode": "US",
+      "toCountry": "USA",
+      "toCity": "bangalore",
+      "type": "Document",
+      "weight": "1.5 kg",
+      "weightKg": 1.5,
+      "carrier": "DHL",
+      "amountInr": 3850.0,
+      "status": "Booked",
+      "timeAgo": "Just now",
+      "events": [
+        {
+          "timestamp": "2026-12-04 06:28",
+          "status": "Booked",
+          "location": "Mumbai, MH, India",
+          "description": "Shipment TRX874377430 created via Admin Portal (Document, 1.5 kg via DHL)."
+        }
+      ]
+    },
+    {
+      "trackingNo": "TRX524381561",
+      "date": "03 Dec 2026",
+      "createdAt": "2026-12-03T09:54:21.211843+00:00",
+      "updatedAt": "2026-12-04T06:27:42.310927+00:00",
+      "customer": "anusha",
+      "customerUserId": "TRISYS-USR-095E61",
+      "email": "anusha@gmail.com",
+      "phone": "8678685678",
+      "fromCode": "IN",
+      "fromCountry": "India",
+      "fromCity": "Mumbai, MH",
+      "toCode": "CA",
+      "toCountry": "Canada",
+      "toCity": "bangalore",
+      "type": "Document",
+      "weight": "1.5 kg",
+      "weightKg": 1.5,
+      "carrier": "DHL",
+      "amountInr": 3850.0,
+      "status": "Booked",
+      "timeAgo": "Just now",
+      "events": [
+        {
+          "timestamp": "2026-12-03 09:54",
+          "status": "Booked",
+          "location": "Mumbai, MH, India",
+          "description": "Shipment TRX524381561 created via Admin Portal (Document, 1.5 kg via DHL)."
+        },
+        {
+          "timestamp": "2026-12-03 09:54",
+          "status": "Pending",
+          "location": "bangalore",
+          "description": "Admin updated shipment status to Pending."
+        },
+        {
+          "timestamp": "2026-12-04 06:27",
+          "status": "In Transit",
+          "location": "bangalore",
+          "description": "Admin updated shipment status to In Transit."
+        },
+        {
+          "timestamp": "2026-12-04 06:27",
+          "status": "Booked",
+          "location": "bangalore",
+          "description": "Admin updated shipment status to Booked."
+        }
+      ]
+    },
+    {
+      "trackingNo": "TRX961557599",
+      "date": "03 Dec 2026",
+      "createdAt": "2026-12-03T09:33:22.003411+00:00",
+      "updatedAt": "2026-12-03T09:33:22.003411+00:00",
+      "customer": "afra",
+      "email": "afra@gmail.com",
+      "phone": "8678685678",
+      "fromCode": "IN",
+      "fromCountry": "India",
+      "fromCity": "Mumbai, MH",
+      "toCode": "CA",
+      "toCountry": "Canada",
+      "toCity": "bangalore",
+      "type": "Parcel",
+      "weight": "0.7 kg",
+      "weightKg": 0.7,
+      "carrier": "FedEx",
+      "amountInr": 3850.0,
+      "status": "Pending",
+      "timeAgo": "Just now",
+      "events": [
+        {
+          "timestamp": "2026-12-03 09:33",
+          "status": "Pending",
+          "location": "Mumbai, MH, India",
+          "description": "Shipment TRX961557599 created via Admin Portal (Parcel, 0.7 kg via FedEx)."
+        }
+      ],
+      "customerUserId": "TRISYS-USR-5D07F1"
+    },
+    {
+      "trackingNo": "TRISYS-PKP-234F00",
+      "date": "26 Nov 2026",
+      "createdAt": "2026-11-26T05:09:33.720233+00:00",
+      "updatedAt": "2026-11-26T05:09:33.720233+00:00",
+      "customer": "riya",
+      "email": "pharmayushmedia@gmail.com",
+      "phone": "7868686855",
+      "fromCode": "IN",
+      "fromCountry": "India",
+      "fromCity": "B-14 Sector 62",
+      "toCode": "GB",
+      "toCountry": "United Kingdom",
+      "toCity": "United Kingdom",
+      "type": "Medicine",
+      "weight": "0.7 lb",
+      "weightKg": 0.32,
+      "carrier": "Trisys Express Direct",
+      "amountInr": 1273,
+      "status": "Pending",
+      "timeAgo": "Just now",
+      "source": "Customer Doorstep Pickup Portal",
+      "pickupAddress": "B-14 Sector 62, Noida, UP",
+      "pickupDate": "2026-11-26",
+      "pickupTimeSlot": "02:00 PM - 05:00 PM",
+      "events": [
+        {
+          "timestamp": "2026-11-26 05:09",
+          "status": "Scheduled — Pending Courier Assignment",
+          "location": "B-14 Sector 62, Noida, UP",
+          "description": "Customer scheduled doorstep pickup for 2026-11-26 (02:00 PM - 05:00 PM). Auto-registered in Admin."
+        }
+      ]
+    },
+    {
       "trackingNo": "TRISYS-PKP-D0CBFD",
       "date": "11 Nov 2026",
       "createdAt": "2026-11-11T12:07:09.175149+00:00",
@@ -1663,8 +1843,8 @@
       "file": "index.html",
       "metaTitle": "TRISYS EXPRESS - Global Shipping Made Simple",
       "metaDescription": "Send parcels, documents and medicines from India to 200+ countries with fast, safe and reliable delivery.",
-      "status": "Draft",
-      "updatedAt": "2026-10-27"
+      "status": "Published",
+      "updatedAt": "2026-12-04"
     },
     {
       "id": "PAGE-QUOTE",
@@ -1840,7 +2020,50 @@
       "pollingIntervalSeconds": 3,
       "enableAudioAlerts": true,
       "defaultCarrier": "Trisys Express Direct",
-      "defaultStatus": "Pending"
+      "defaultStatus": "Pending",
+      "requireLoginForInnerPages": true,
+      "allowNewSignups": true,
+      "autoApproveCustomers": true
     }
-  }
+  },
+  "adminUsers": [
+    {
+      "id": "ADM-SUPER-01",
+      "name": "Super Administrator",
+      "email": "superadmin@trisysexpress.com",
+      "role": "super_admin",
+      "status": "Active",
+      "permissions": {
+        "canManageCustomers": true,
+        "canAssignTasks": true,
+        "canReviewSubmissions": true,
+        "canManageSettings": true,
+        "canManageAdmins": true,
+        "canViewAuditLogs": true
+      },
+      "passwordSalt": "1954e0e929bcf60b403dd2a080e74e7d",
+      "passwordHash": "c447aa6fe1362ea86a5df18075dc61a35e02df7d1ff6ea86eaa29c1f52f71e72",
+      "createdAt": "2026-12-04T09:00:56.682125+00:00",
+      "updatedAt": "2026-12-04T09:00:56.682125+00:00"
+    },
+    {
+      "id": "ADM-OPS-02",
+      "name": "Operations Admin",
+      "email": "admin@trisys.in",
+      "role": "admin",
+      "status": "Active",
+      "permissions": {
+        "canManageCustomers": true,
+        "canAssignTasks": true,
+        "canReviewSubmissions": true,
+        "canManageSettings": false,
+        "canManageAdmins": false,
+        "canViewAuditLogs": true
+      },
+      "passwordSalt": "945630af1c6975260223c547179b1ebc",
+      "passwordHash": "6e373a587f008d09f87a3d0c3e7ecee48704e4c95c8ec4af87753843a5bdc037",
+      "createdAt": "2026-12-04T09:00:56.682125+00:00",
+      "updatedAt": "2026-12-04T09:00:56.682125+00:00"
+    }
+  ]
 }

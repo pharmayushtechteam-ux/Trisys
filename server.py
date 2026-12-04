@@ -42,11 +42,13 @@ import datetime
 import hashlib
 import hmac
 import http.server
+import base64
 import json
 import os
 import re
 import secrets
 import socketserver
+import time
 import urllib.parse
 import uuid
 
@@ -61,8 +63,38 @@ CUSTOMS_DOCS_FILE = os.path.join(DATA_DIR, "customs_documents.json")
 PICKUPS_FILE = os.path.join(DATA_DIR, "pickups.json")
 QUOTES_FILE = os.path.join(DATA_DIR, "quotes.json")
 ADMIN_STORE_FILE = os.path.join(DATA_DIR, "admin_store.json")
+WORK_ASSIGNMENTS_FILE = os.path.join(DATA_DIR, "work_assignments.json")
+AUDIT_LOGS_FILE = os.path.join(DATA_DIR, "admin_audit_logs.json")
 
 ADMIN_PASSCODE = os.environ.get("TRISYS_ADMIN_PASSCODE", "TRISYS-ADMIN-2026")
+SESSION_SECRET = os.environ.get("TRISYS_SESSION_SECRET", "TRISYS-HMAC-SESSION-SECRET-2026-KEY")
+SESSION_TTL_SECONDS = 60 * 60 * 24  # 24 hours
+
+DEFAULT_CUSTOMER_PERMISSIONS = {
+    "canViewTasks": True,
+    "canSubmitWork": True,
+    "canRequestQuotes": True,
+    "canBookPickups": True,
+    "canTrackShipments": True,
+}
+
+DEFAULT_ADMIN_PERMISSIONS = {
+    "canManageCustomers": True,
+    "canAssignTasks": True,
+    "canReviewSubmissions": True,
+    "canManageSettings": False,
+    "canManageAdmins": False,
+    "canViewAuditLogs": True,
+}
+
+SUPER_ADMIN_PERMISSIONS = {
+    "canManageCustomers": True,
+    "canAssignTasks": True,
+    "canReviewSubmissions": True,
+    "canManageSettings": True,
+    "canManageAdmins": True,
+    "canViewAuditLogs": True,
+}
 PUBLIC_BASE_URL = os.environ.get("TRISYS_PUBLIC_BASE_URL", "").strip().rstrip("/")
 CARRIER_API_KEY = os.environ.get("TRISYS_CARRIER_API_KEY", "TRISYS-LIVE-CARRIER-2026").strip()
 SMTP_HOST = os.environ.get("TRISYS_SMTP_HOST", "").strip()
@@ -306,6 +338,8 @@ ROUTE_MAP = {
     "/specialized-cargo": "/quote-result.html?type=other",
     "/other": "/quote-result.html?type=other",
     "/track": "/track.html",
+    "/dashboard": "/auth.html",
+    "/customer-dashboard": "/auth.html",
     "/schedule-pickup": "/pickup.html",
     "/pickup": "/pickup.html",
     "/rates": "/rates.html",
@@ -344,6 +378,8 @@ ROUTE_MAP = {
     "/signup": "/auth.html?mode=signup",
     "/register": "/auth.html?mode=signup",
     "/account": "/auth.html",
+    "/my-shipments": "/auth.html",
+    "/customer-portal": "/auth.html",
     "/support": "/help.html?section=contact",
     "/contact": "/help.html?section=contact",
 }
@@ -750,7 +786,10 @@ DEFAULT_ADMIN_STORE = {
             "pollingIntervalSeconds": 3,
             "enableAudioAlerts": True,
             "defaultCarrier": "Trisys Express Direct",
-            "defaultStatus": "Pending"
+            "defaultStatus": "Pending",
+            "requireLoginForInnerPages": True,
+            "allowNewSignups": True,
+            "autoApproveCustomers": True
         }
     }
 }
@@ -800,15 +839,268 @@ def load_admin_store():
                     for def_item in def_locs.get(loc_key, []):
                         if def_item.get(id_field) not in existing_keys:
                             existing_loc_list.append(json.loads(json.dumps(def_item)))
+            # Sync any persisted packageRules back into PACKAGE_RULES
+            saved_rules = data.get("packageRules")
+            if isinstance(saved_rules, dict):
+                for rk, rv in saved_rules.items():
+                    if rk in PACKAGE_RULES and isinstance(rv, dict):
+                        for field in ("maxWeightKg", "volumetricDivisor", "ruleNote"):
+                            if field in rv:
+                                PACKAGE_RULES[rk][field] = rv[field]
+            if ensure_default_admin_users(data):
+                save_admin_store(data)
             return data
     except Exception:
-        return json.loads(json.dumps(DEFAULT_ADMIN_STORE))
+        fallback = json.loads(json.dumps(DEFAULT_ADMIN_STORE))
+        ensure_default_admin_users(fallback)
+        return fallback
 
 
 def save_admin_store(store):
     os.makedirs(DATA_DIR, exist_ok=True)
     with open(ADMIN_STORE_FILE, "w", encoding="utf-8") as f:
         json.dump(store, f, indent=2, ensure_ascii=False)
+
+
+def normalize_customer_permissions(perms=None):
+    base = dict(DEFAULT_CUSTOMER_PERMISSIONS)
+    if isinstance(perms, dict):
+        for k in base:
+            if k in perms:
+                base[k] = bool(perms[k])
+    return base
+
+
+def normalize_admin_permissions(perms=None, role="admin"):
+    if role == "super_admin":
+        return dict(SUPER_ADMIN_PERMISSIONS)
+    base = dict(DEFAULT_ADMIN_PERMISSIONS)
+    if isinstance(perms, dict):
+        for k in base:
+            if k in perms:
+                base[k] = bool(perms[k])
+    base["canManageAdmins"] = False
+    return base
+
+
+def ensure_default_admin_users(store):
+    """Ensure adminUsers exists in admin_store.json with a Super Admin and standard Admin account."""
+    if not isinstance(store, dict):
+        return False
+    admins = store.get("adminUsers")
+    if isinstance(admins, list) and len(admins) > 0:
+        return False
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    sa_salt, sa_hash = hash_password("SuperAdmin@2026")
+    ad_salt, ad_hash = hash_password("Admin@2026")
+    store["adminUsers"] = [
+        {
+            "id": "ADM-SUPER-01",
+            "name": "Super Administrator",
+            "email": "superadmin@trisysexpress.com",
+            "role": "super_admin",
+            "status": "Active",
+            "permissions": dict(SUPER_ADMIN_PERMISSIONS),
+            "passwordSalt": sa_salt,
+            "passwordHash": sa_hash,
+            "createdAt": now_iso,
+            "updatedAt": now_iso,
+        },
+        {
+            "id": "ADM-OPS-02",
+            "name": "Operations Admin",
+            "email": "admin@trisys.in",
+            "role": "admin",
+            "status": "Active",
+            "permissions": dict(DEFAULT_ADMIN_PERMISSIONS),
+            "passwordSalt": ad_salt,
+            "passwordHash": ad_hash,
+            "createdAt": now_iso,
+            "updatedAt": now_iso,
+        },
+    ]
+    return True
+
+
+def create_session_token(user_id, email, role):
+    """Create an HMAC-SHA256 signed bearer token."""
+    payload = {
+        "sub": str(user_id or ""),
+        "email": str(email or "").strip().lower(),
+        "role": str(role or "customer").strip().lower(),
+        "iat": int(time.time()),
+        "exp": int(time.time()) + SESSION_TTL_SECONDS,
+    }
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    sig = hmac.new(SESSION_SECRET.encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{b64}.{sig}"
+
+
+def verify_session_token(token):
+    """Verify an HMAC-SHA256 signed bearer token and return its payload dict or None."""
+    try:
+        tok = str(token or "").strip()
+        if "." not in tok:
+            return None
+        b64, sig = tok.rsplit(".", 1)
+        expected = hmac.new(SESSION_SECRET.encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        pad = "=" * (-len(b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(b64 + pad).decode("utf-8"))
+        if not isinstance(payload, dict):
+            return None
+        if int(payload.get("exp") or 0) < int(time.time()):
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+def load_work_assignments():
+    return _load_json_list(WORK_ASSIGNMENTS_FILE)
+
+
+def save_work_assignments(tasks):
+    _save_json_list(WORK_ASSIGNMENTS_FILE, tasks)
+
+
+def load_audit_logs():
+    return _load_json_list(AUDIT_LOGS_FILE)
+
+
+def log_admin_activity(actor, action, target="", details=""):
+    """Append an immutable audit log entry for important admin/security actions."""
+    logs = load_audit_logs()
+    entry = {
+        "id": f"LOG-{uuid.uuid4().hex[:6].upper()}",
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "actorEmail": (actor or {}).get("email") or "system",
+        "actorName": (actor or {}).get("name") or "System",
+        "actorRole": (actor or {}).get("role") or "system",
+        "action": str(action or "").strip(),
+        "target": str(target or "").strip(),
+        "details": str(details or "").strip(),
+    }
+    logs.insert(0, entry)
+    if len(logs) > 500:
+        logs = logs[:500]
+    _save_json_list(AUDIT_LOGS_FILE, logs)
+    return entry
+
+
+def get_customer_access_status(email="", user_id=""):
+    """Check whether a customer or business account is allowed portal access."""
+    em = str(email or "").strip().lower()
+    uid = str(user_id or "").strip().upper()
+    if not em and not uid:
+        return None, "Guest", True, ""
+
+    for u in load_user_accounts():
+        u_em = str(u.get("email") or "").strip().lower()
+        u_id = str(u.get("id") or "").strip().upper()
+        if (em and u_em == em) or (uid and u_id == uid):
+            st = str(u.get("status") or "Active").strip()
+            st_low = st.lower()
+            if st_low in ("suspended", "blocked", "disabled", "inactive", "rejected"):
+                return u, st, False, f"Your customer account ({u.get('email')}) is currently {st} by the administrator. Please contact Trisys Express support."
+            if st_low in ("pending", "pending approval"):
+                return u, st, False, "Your customer account is pending administrator approval. Please wait for activation or contact Trisys Express support."
+            return u, st, True, ""
+
+    for b in load_business_accounts():
+        b_em = str(b.get("email") or "").strip().lower()
+        b_id = str(b.get("referenceId") or "").strip().upper()
+        if (em and b_em == em) or (uid and b_id == uid):
+            st = str(b.get("status") or "Pending").strip()
+            st_low = st.lower()
+            if st_low in ("suspended", "blocked", "disabled", "rejected"):
+                return b, st, False, f"Your business account ({b.get('email')}) is currently {st} by the administrator. Please contact Trisys Express support."
+            return b, st, True, ""
+
+    return None, "Not Found", False, "Your account could not be found or has been removed by the administrator."
+
+
+def is_destination_country_blocked(dest_country, store=None):
+    """Return True if an admin explicitly marked this destination country as non-serviceable."""
+    dest_low = str(dest_country or "").strip().lower()
+    if not dest_low:
+        return False
+    st = store if isinstance(store, dict) else load_admin_store()
+    countries = (st.get("locations") or {}).get("countries") or []
+    for c in countries:
+        c_name = str(c.get("name") or "").strip().lower()
+        c_code = str(c.get("code") or "").strip().lower()
+        if c_name == dest_low or c_code == dest_low:
+            return not bool(c.get("serviceable", True))
+        # Handle common aliases (USA / United States, UK / United Kingdom, UAE / United Arab Emirates)
+        if dest_low in ("united states", "usa") and c_name in ("united states", "usa"):
+            return not bool(c.get("serviceable", True))
+        if dest_low in ("united kingdom", "uk") and c_name in ("united kingdom", "uk"):
+            return not bool(c.get("serviceable", True))
+        if dest_low in ("united arab emirates", "uae") and c_name in ("united arab emirates", "uae"):
+            return not bool(c.get("serviceable", True))
+    return False
+
+
+def auto_register_customer_profile(name, email, phone, source, route, now_iso, store=None):
+    """Auto-profile customer details into user_accounts.json when customerSync.autoRegisterCustomers is enabled."""
+    em = str(email or "").strip().lower()
+    if not em or not is_valid_email(em):
+        return None
+    st = store if isinstance(store, dict) else load_admin_store()
+    sync_cfg = (st.get("settings") or {}).get("customerSync") or {}
+    if not sync_cfg.get("autoRegisterCustomers", True):
+        return None
+
+    # Check business accounts first
+    for b in load_business_accounts():
+        if str(b.get("email") or "").strip().lower() == em:
+            return b.get("referenceId")
+
+    users = load_user_accounts()
+    for u in users:
+        if str(u.get("email") or "").strip().lower() == em:
+            updated = False
+            if name and not u.get("name"):
+                u["name"] = str(name).strip()
+                updated = True
+            if phone and not u.get("phone"):
+                u["phone"] = str(phone).strip()
+                updated = True
+            if route:
+                u["lastRoute"] = route
+                updated = True
+            u["lastActivityAt"] = now_iso
+            if not u.get("status"):
+                u["status"] = "Active"
+            _save_json_list(USER_ACCOUNTS_FILE, users)
+            return u.get("id")
+
+    # Create a new auto-profiled customer record so Admin can see & control access
+    phone_digits = re.sub(r"\D+", "", str(phone or ""))
+    temp_pw = f"Trisys@{phone_digits[-4:]}" if len(phone_digits) >= 4 else "Trisys@2026"
+    salt_hex, hash_hex = hash_password(temp_pw)
+    user_id = f"TRISYS-USR-{uuid.uuid4().hex[:6].upper()}"
+    new_user = {
+        "id": user_id,
+        "name": str(name or em.split("@")[0]).strip(),
+        "email": em,
+        "phone": str(phone or "").strip(),
+        "accountType": "Customer",
+        "status": "Active",
+        "source": source or "Customer Website",
+        "lastRoute": route or "Portal Ready",
+        "lastActivityAt": now_iso,
+        "passwordSalt": salt_hex,
+        "passwordHash": hash_hex,
+        "createdAt": now_iso,
+        "updatedAt": now_iso,
+    }
+    users.append(new_user)
+    _save_json_list(USER_ACCOUNTS_FILE, users)
+    return user_id
 
 
 COMMERCIAL_INVOICE_CSV = """Invoice Number,Invoice Date,Exporter / Sender Name,Exporter Address & City,Exporter GSTIN / IEC / KYC ID,Consignee / Recipient Name,Consignee Full Delivery Address,Destination Country,Consignee Phone & Email,Incoterms (DAP/DDP/FCA),Reason for Export (Personal/Sample/Commercial/Medicine),Line Item No,Detailed Goods Description,HS / HSN Code (6-8 Digit),Country of Origin,Quantity,Unit of Measure (PCS/BOX/STRIP),Unit Value (INR/USD),Total Line Value
@@ -966,9 +1258,88 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return None
         return payload
 
-    def _is_admin_authorized(self):
+    def _get_bearer_token(self):
+        auth = (self.headers.get("Authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            return auth[7:].strip()
+        return ""
+
+    def _get_admin_actor(self):
+        """Authenticate an Admin or Super Admin via signed Bearer token or X-Admin-Key."""
+        tok = self._get_bearer_token()
+        if tok:
+            payload = verify_session_token(tok)
+            if not payload:
+                return None
+            role = str(payload.get("role") or "").lower()
+            if role not in ("admin", "super_admin"):
+                return None
+            store = load_admin_store()
+            for adm in store.get("adminUsers", []):
+                if str(adm.get("email") or "").lower() == str(payload.get("email") or "").lower():
+                    if str(adm.get("status") or "Active").lower() != "active":
+                        return None
+                    adm_role = str(adm.get("role") or "admin").lower()
+                    return {
+                        "id": adm.get("id", ""),
+                        "name": adm.get("name", "Admin"),
+                        "email": adm.get("email", ""),
+                        "role": adm_role,
+                        "permissions": normalize_admin_permissions(adm.get("permissions"), adm_role),
+                    }
+            return None
+
         provided = (self.headers.get("X-Admin-Key") or "").strip()
-        return bool(provided) and hmac.compare_digest(provided, ADMIN_PASSCODE)
+        if provided and hmac.compare_digest(provided, ADMIN_PASSCODE):
+            return {
+                "id": "ADM-SUPER-01",
+                "name": "Super Administrator",
+                "email": "superadmin@trisysexpress.com",
+                "role": "super_admin",
+                "permissions": dict(SUPER_ADMIN_PERMISSIONS),
+            }
+        return None
+
+    def _is_admin_authorized(self):
+        return self._get_admin_actor() is not None
+
+    def _require_admin_permission(self, actor, perm_key):
+        if not actor:
+            self._send_json(401, {"ok": False, "error": "Unauthorized. Valid administrator credentials required."})
+            return False
+        if actor.get("role") == "super_admin":
+            return True
+        if perm_key == "super_admin_only":
+            self._send_json(403, {"ok": False, "error": "Forbidden. Only Super Admin can manage administrator accounts and system roles."})
+            return False
+        if not (actor.get("permissions") or {}).get(perm_key, False):
+            self._send_json(403, {"ok": False, "error": f"Forbidden. Your Admin role lacks '{perm_key}' permission."})
+            return False
+        return True
+
+    def _get_authenticated_customer(self):
+        """Authenticate a Customer via signed Bearer token. Returns (user_dict, err_code, err_msg)."""
+        tok = self._get_bearer_token()
+        if not tok:
+            return None, 401, "Authentication required. Please sign in to access your customer dashboard."
+        payload = verify_session_token(tok)
+        if not payload:
+            return None, 401, "Your session has expired or is invalid. Please sign in again."
+        role = str(payload.get("role") or "customer").lower()
+        if role != "customer":
+            return None, 403, "Customer account token required."
+        email = str(payload.get("email") or "").strip().lower()
+        uid = str(payload.get("sub") or "").strip()
+        acc, status, allowed, reason = get_customer_access_status(email, uid)
+        if not acc:
+            return None, 401, reason or "Account not found."
+        if not allowed:
+            return None, 403, reason or "Your account access is currently restricted by the administrator."
+        public_acc = sanitize_account_for_public(acc)
+        public_acc["role"] = "customer"
+        public_acc["status"] = status
+        public_acc["permissions"] = normalize_customer_permissions(acc.get("permissions"))
+        return public_acc, 200, ""
 
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
@@ -976,6 +1347,29 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         query_params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
 
         if clean_path == "/api/config":
+            store = load_admin_store()
+            settings = store.get("settings") or {}
+            gen = settings.get("general") or {}
+            cs = settings.get("customerSync") or {}
+            locs = store.get("locations") or {}
+            disabled_countries = [
+                c.get("name") for c in (locs.get("countries") or [])
+                if not c.get("serviceable", True) and c.get("name")
+            ]
+            disabled_partners = [
+                p.get("name") for p in (store.get("partners") or [])
+                if not p.get("enabled", True) and p.get("name")
+            ]
+            cms_pages = [
+                {
+                    "id": p.get("id", ""),
+                    "title": p.get("title", ""),
+                    "slug": p.get("slug", ""),
+                    "status": p.get("status", "Published"),
+                    "metaTitle": p.get("metaTitle", ""),
+                }
+                for p in (store.get("cmsPages") or [])
+            ]
             return self._send_json(200, {
                 "ok": True,
                 "publicBaseUrl": PUBLIC_BASE_URL,
@@ -983,6 +1377,85 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 "carrierTrackingApiConfigured": bool(CARRIER_API_KEY),
                 "smtpConfigured": bool(SMTP_HOST),
                 "packageRules": PACKAGE_RULES,
+                "maintenanceMode": bool(gen.get("maintenanceMode", False)),
+                "accessControl": {
+                    "requireLoginForInnerPages": bool(cs.get("requireLoginForInnerPages", True)),
+                    "allowNewSignups": bool(cs.get("allowNewSignups", True)),
+                    "autoApproveCustomers": bool(cs.get("autoApproveCustomers", True)),
+                },
+                "cmsPages": cms_pages,
+                "disabledCountries": disabled_countries,
+                "disabledPartners": disabled_partners,
+                "company": settings.get("company") or {},
+            })
+
+        if clean_path == "/api/auth/session":
+            email = (query_params.get("email", [""])[0] or "").strip().lower()
+            user_id = (query_params.get("id", [""])[0] or "").strip()
+            tok = self._get_bearer_token()
+            if tok:
+                tp = verify_session_token(tok)
+                if tp and tp.get("role") == "customer":
+                    email = tp.get("email") or email
+                    user_id = tp.get("sub") or user_id
+            if not email and not user_id:
+                return self._send_json(200, {"ok": True, "valid": False, "status": "Guest", "reason": ""})
+            acc, status, allowed, reason = get_customer_access_status(email, user_id)
+            if not acc:
+                return self._send_json(200, {
+                    "ok": True,
+                    "valid": False,
+                    "status": "Removed",
+                    "reason": reason,
+                })
+            public_acc = sanitize_account_for_public(acc)
+            return self._send_json(200, {
+                "ok": True,
+                "valid": bool(allowed),
+                "status": status,
+                "reason": reason,
+                "user": {
+                    "id": public_acc.get("id") or public_acc.get("referenceId") or "",
+                    "name": public_acc.get("name") or public_acc.get("contactName") or public_acc.get("companyName") or email,
+                    "email": public_acc.get("email") or email,
+                    "phone": public_acc.get("phone") or "",
+                    "companyName": public_acc.get("companyName") or "",
+                    "accountType": public_acc.get("accountType") or ("Business" if public_acc.get("referenceId") else "Customer"),
+                    "role": "customer",
+                    "status": status,
+                    "permissions": normalize_customer_permissions(acc.get("permissions")),
+                },
+            })
+
+        if clean_path == "/api/customer/tasks":
+            cust, err_code, err_msg = self._get_authenticated_customer()
+            if not cust:
+                return self._send_json(err_code, {"ok": False, "error": err_msg})
+            perms = cust.get("permissions") or {}
+            if not perms.get("canViewTasks", True):
+                return self._send_json(403, {
+                    "ok": False,
+                    "error": "Your administrator has disabled task viewing for your account.",
+                })
+            cust_email = str(cust.get("email") or "").strip().lower()
+            cust_id = str(cust.get("id") or cust.get("referenceId") or "").strip().upper()
+            my_tasks = [
+                t for t in load_work_assignments()
+                if (cust_email and str(t.get("assignedToEmail") or "").strip().lower() == cust_email)
+                or (cust_id and str(t.get("assignedToId") or "").strip().upper() == cust_id)
+            ]
+            return self._send_json(200, {
+                "ok": True,
+                "customer": {
+                    "id": cust_id,
+                    "name": cust.get("name") or cust.get("contactName") or cust_email,
+                    "email": cust_email,
+                    "phone": cust.get("phone") or "",
+                    "role": "customer",
+                    "status": cust.get("status", "Active"),
+                    "permissions": perms,
+                },
+                "tasks": my_tasks,
             })
 
         if clean_path == "/api/rates":
@@ -1006,6 +1479,11 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json(400, {
                     "ok": False,
                     "error": f"Origin and destination cannot both be '{origin}'. Please select two different countries.",
+                })
+            if is_destination_country_blocked(destination):
+                return self._send_json(400, {
+                    "ok": False,
+                    "error": f"Shipping to {destination} is currently paused by the administrator. Please select another destination or contact support.",
                 })
             if pkg_type not in PACKAGE_RULES:
                 return self._send_json(400, {
@@ -1265,7 +1743,136 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 ),
             })
 
+        if clean_path == "/api/customer/shipments":
+            email = (query_params.get("email", [""])[0] or "").strip().lower()
+            user_id = (query_params.get("userId", [""])[0] or "").strip().upper()
+            # Enforce customer isolation when a signed customer token is provided (prevent cross-customer access)
+            admin_actor = self._get_admin_actor()
+            if not admin_actor:
+                tok = self._get_bearer_token()
+                if tok:
+                    cust, err_code, err_msg = self._get_authenticated_customer()
+                    if not cust:
+                        return self._send_json(err_code, {"ok": False, "error": err_msg})
+                    cust_email = str(cust.get("email") or "").strip().lower()
+                    cust_id = str(cust.get("id") or cust.get("referenceId") or "").strip().upper()
+                    if (email and email != cust_email) or (user_id and user_id != cust_id):
+                        return self._send_json(403, {"ok": False, "error": "Forbidden. You can only access your own shipments."})
+                    email = cust_email
+                    user_id = cust_id
+            if not email and not user_id:
+                return self._send_json(400, {
+                    "ok": False,
+                    "error": "Customer email or userId is required.",
+                })
+
+            matched_user = None
+            for u in load_user_accounts():
+                if (email and u.get("email", "").lower() == email) or (user_id and u.get("id", "").upper() == user_id):
+                    matched_user = u
+                    if not email:
+                        email = u.get("email", "").lower()
+                    if not user_id:
+                        user_id = u.get("id", "").upper()
+                    break
+
+            if not matched_user:
+                for b in load_business_accounts():
+                    if (email and b.get("email", "").lower() == email) or (user_id and b.get("referenceId", "").upper() == user_id):
+                        matched_user = {
+                            "id": b.get("referenceId", ""),
+                            "name": b.get("contactName") or b.get("companyName", ""),
+                            "email": b.get("email", ""),
+                            "phone": b.get("phone", ""),
+                        }
+                        if not email:
+                            email = b.get("email", "").lower()
+                        if not user_id:
+                            user_id = b.get("referenceId", "").upper()
+                        break
+
+            store = load_admin_store()
+            shipments = []
+            seen_tracking = set()
+
+            for shp in store.get("shipments", []):
+                shp_email = str(shp.get("email") or "").strip().lower()
+                shp_uid = str(shp.get("customerUserId") or "").strip().upper()
+                if (email and shp_email == email) or (user_id and shp_uid == user_id):
+                    trk = str(shp.get("trackingNo") or "").upper()
+                    if trk:
+                        seen_tracking.add(trk)
+                    shipments.append(shp)
+
+            pickups = []
+            for pkp in load_pickups():
+                pkp_email = str(pkp.get("senderEmail") or "").strip().lower()
+                if email and pkp_email == email:
+                    pickups.append(pkp)
+                    ref = str(pkp.get("pickupRef") or "").upper()
+                    if ref and ref not in seen_tracking:
+                        seen_tracking.add(ref)
+                        shipments.append({
+                            "trackingNo": ref,
+                            "date": (pkp.get("createdAt") or "")[:10],
+                            "createdAt": pkp.get("createdAt", ""),
+                            "updatedAt": pkp.get("updatedAt", ""),
+                            "customer": pkp.get("senderName", ""),
+                            "email": pkp.get("senderEmail", ""),
+                            "phone": pkp.get("senderPhone", ""),
+                            "fromCountry": pkp.get("originCountry", "India"),
+                            "fromCity": pkp.get("pickupAddress", "India"),
+                            "toCountry": pkp.get("destCountry", ""),
+                            "toCity": pkp.get("destCountry", ""),
+                            "type": pkp.get("packageTypeLabel") or pkp.get("packageType", "Parcel"),
+                            "weight": f"{pkp.get('chargeableWeightKg', pkp.get('weight', 1))} kg",
+                            "weightKg": pkp.get("chargeableWeightKg", pkp.get("weight", 1)),
+                            "carrier": "Trisys Express Direct",
+                            "status": pkp.get("status", "Scheduled"),
+                            "events": pkp.get("events", []),
+                            "source": "Doorstep Pickup",
+                        })
+
+            quotes = [
+                q for q in load_quotes()
+                if email and str(q.get("email") or "").strip().lower() == email
+            ]
+
+            in_transit = sum(
+                1 for s in shipments
+                if "transit" in str(s.get("status", "")).lower() or "out for" in str(s.get("status", "")).lower()
+            )
+            delivered = sum(1 for s in shipments if "deliver" in str(s.get("status", "")).lower())
+            pending = sum(
+                1 for s in shipments
+                if any(k in str(s.get("status", "")).lower() for k in ("pend", "book", "sched"))
+            )
+
+            return self._send_json(200, {
+                "ok": True,
+                "customer": {
+                    "id": matched_user.get("id", user_id) if matched_user else user_id,
+                    "name": matched_user.get("name", "") if matched_user else "",
+                    "email": email,
+                    "phone": matched_user.get("phone", "") if matched_user else "",
+                },
+                "shipments": shipments,
+                "pickups": pickups,
+                "quotes": quotes,
+                "summary": {
+                    "total": len(shipments),
+                    "inTransit": in_transit,
+                    "delivered": delivered,
+                    "pending": pending,
+                },
+            })
+
         if clean_path == "/api/service-enquiries":
+            if not self._is_admin_authorized():
+                return self._send_json(401, {
+                    "ok": False,
+                    "error": "Unauthorized. Valid administrator passcode (X-Admin-Key) is required.",
+                })
             enquiries = load_enquiries()
             filter_type = (query_params.get("type", [""])[0] or "").strip().lower()
             if filter_type:
@@ -1401,18 +2008,35 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             })
 
         if clean_path == "/api/admin/overview":
-            if not self._is_admin_authorized():
+            actor = self._get_admin_actor()
+            if not actor:
                 return self._send_json(401, {
                     "ok": False,
-                    "error": "Unauthorized. Valid X-Admin-Key header required.",
+                    "error": "Unauthorized. Valid administrator login or X-Admin-Key header required.",
                 })
             store = load_admin_store()
+            safe_store = dict(store)
+            safe_admins = [sanitize_account_for_public(a) for a in (store.get("adminUsers") or [])]
+            safe_store["adminUsers"] = safe_admins
+            can_audit = actor.get("role") == "super_admin" or (actor.get("permissions") or {}).get("canViewAuditLogs", True)
+            users_out = []
+            for u in load_user_accounts():
+                su = sanitize_account_for_public(u)
+                su["role"] = "customer"
+                su["status"] = su.get("status") or "Active"
+                su["permissions"] = normalize_customer_permissions(u.get("permissions"))
+                users_out.append(su)
             return self._send_json(200, {
                 "ok": True,
-                "store": store,
+                "currentAdmin": actor,
+                "store": safe_store,
                 "packageRules": PACKAGE_RULES,
                 "businessRecords": load_business_records(),
                 "businessAccounts": [sanitize_account_for_public(a) for a in load_business_accounts()],
+                "userAccounts": users_out,
+                "adminUsers": safe_admins,
+                "workAssignments": load_work_assignments(),
+                "auditLogs": load_audit_logs()[:100] if can_audit else [],
                 "serviceEnquiries": load_enquiries(),
                 "supportEnquiries": load_support_enquiries(),
                 "customsDocuments": load_customs_docs(),
@@ -1501,7 +2125,7 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 to_country = str(s.get("toCountry") or "")
                 status = str(s.get("status") or "")
                 events = s.get("events") or []
-                last_ev = events[0] if events else {}
+                last_ev = events[-1] if events else {}
                 last_desc = str(last_ev.get("description") or "")
                 last_loc = str(last_ev.get("location") or "")
                 if q_lower in f"{trk} {cust} {to_country} {status} {last_desc} {last_loc}".lower():
@@ -1744,12 +2368,25 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             merged_params = {**target_params, **req_params}
             merged_query = urllib.parse.urlencode(merged_params, doseq=True)
             self.path = f"{target_split.path}?{merged_query}" if merged_query else target_split.path
-        elif clean_path == "/admin" or (clean_path.startswith("/admin/") and clean_path != "/admin/business"):
+        elif (clean_path == "/admin" or (clean_path.startswith("/admin/") and clean_path != "/admin/business")) and not os.path.splitext(clean_path)[1]:
             self.path = "/admin.html" + (f"?{parsed.query}" if parsed.query else "")
         elif not os.path.splitext(clean_path)[1]:
             candidate = clean_path.lstrip("/") + ".html"
             if os.path.isfile(candidate):
                 self.path = f"/{candidate}" + (f"?{parsed.query}" if parsed.query else "")
+
+        # Block direct HTTP access to server internals, database JSON files, logs, backups, and hidden files
+        served_path = urllib.parse.urlsplit(self.path).path
+        lower_served = served_path.lower()
+        path_segments = [seg for seg in lower_served.split("/") if seg]
+        _, ext = os.path.splitext(lower_served)
+        is_blocked_dir = any(
+            seg in ("data", "__pycache__", ".git", ".vscode") or seg.startswith(".") or seg.startswith("_backup")
+            for seg in path_segments
+        )
+        is_blocked_ext = ext in (".py", ".pyc", ".pyo", ".log", ".md", ".json", ".env", ".sqlite", ".db")
+        if is_blocked_dir or is_blocked_ext:
+            return self._send_json(403, {"ok": False, "error": "Forbidden."})
 
         return super().do_GET()
 
@@ -1790,6 +2427,15 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         if clean_path == "/api/auth/login":
             return self._handle_auth_login(payload)
+
+        if clean_path == "/api/admin/login":
+            return self._handle_admin_login(payload, now_iso)
+
+        if clean_path == "/api/customer/tasks/update":
+            return self._handle_customer_task_update(payload, now_iso)
+
+        if clean_path == "/api/customer/profile":
+            return self._handle_customer_profile_update(payload, now_iso)
 
         if clean_path == "/api/help/support-enquiry":
             return self._handle_support_enquiry(payload, now_iso, short_id)
@@ -1914,6 +2560,7 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 "liveRateAvailable": True,
                 "liveBookingConfirmed": False,
             }
+            auto_register_customer_profile(contact_name or store_name, email, phone, "E-Commerce Logistics Enquiry", f"{origin_country} ➔ {dest_country}", now_iso)
             save_enquiry(record)
             return self._send_json(200, {
                 "ok": True,
@@ -2029,6 +2676,7 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 "liveRateAvailable": True,
                 "liveBookingConfirmed": False,
             }
+            auto_register_customer_profile(contact_person or company_name, email, phone, "Bulk & Cargo Enquiry", f"{origin_country} ➔ {dest_country}", now_iso)
             save_enquiry(record)
             return self._send_json(200, {
                 "ok": True,
@@ -2408,10 +3056,16 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         for acc in load_business_accounts():
             if acc.get("email", "").lower() == email:
                 if verify_password(password, acc.get("passwordSalt", ""), acc.get("passwordHash", "")):
+                    st = str(acc.get("status") or "Pending").strip()
+                    if st.lower() in ("suspended", "blocked", "disabled", "rejected"):
+                        return self._send_json(403, {
+                            "ok": False,
+                            "error": f"Access denied. Your business account ({email}) is currently '{st}' by the administrator. Please contact Trisys Express support.",
+                        })
                     return self._send_json(200, {
                         "ok": True,
                         "account": sanitize_account_for_public(acc),
-                        "message": f"Signed in as {acc.get('companyName')} ({acc.get('referenceId')}) — Application Status: {acc.get('status', 'Pending')}.",
+                        "message": f"Signed in as {acc.get('companyName')} ({acc.get('referenceId')}) — Application Status: {st}.",
                     })
                 break
 
@@ -2421,6 +3075,14 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         })
 
     def _handle_auth_signup(self, payload, now_iso, short_id):
+        store = load_admin_store()
+        sync_cfg = (store.get("settings") or {}).get("customerSync") or {}
+        if not sync_cfg.get("allowNewSignups", True):
+            return self._send_json(403, {
+                "ok": False,
+                "error": "New customer sign-ups are currently disabled by the administrator. Please contact Trisys Express support.",
+            })
+
         name = str(payload.get("name") or "").strip()
         email = str(payload.get("email") or "").strip().lower()
         phone = str(payload.get("phone") or "").strip()
@@ -2440,17 +3102,29 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if existing.get("email", "").lower() == email:
                 return self._send_json(409, {"ok": False, "error": "An account with this email already exists. Please log in instead."})
 
+        auto_approve = bool(sync_cfg.get("autoApproveCustomers", True))
+        initial_status = "Active" if auto_approve else "Pending"
+
         salt_hex, hash_hex = hash_password(password)
         user_id = f"TRISYS-USR-{short_id}"
+        default_perms = dict(DEFAULT_CUSTOMER_PERMISSIONS)
+        # Always enforce default 'customer' role; never allow self-assigned admin role
         user_record = {
             "id": user_id,
             "name": name,
             "email": email,
             "phone": phone,
             "accountType": "Customer",
+            "role": "customer",
+            "status": initial_status,
+            "permissions": default_perms,
+            "source": "Customer Website Sign-Up",
+            "lastRoute": "Portal Ready",
             "passwordSalt": salt_hex,
             "passwordHash": hash_hex,
             "createdAt": now_iso,
+            "updatedAt": now_iso,
+            "lastActivityAt": now_iso,
         }
         save_user_account(user_record)
         public_user = {
@@ -2459,12 +3133,22 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             "email": email,
             "phone": phone,
             "accountType": "Customer",
+            "role": "customer",
+            "status": initial_status,
+            "permissions": default_perms,
             "createdAt": now_iso,
         }
+        token = create_session_token(user_id, email, "customer") if auto_approve else ""
         return self._send_json(201, {
             "ok": True,
             "user": public_user,
-            "message": f"Account created! Welcome to Trisys Express, {name}.",
+            "token": token,
+            "pendingApproval": not auto_approve,
+            "message": (
+                f"Account created! Welcome to Trisys Express, {name}."
+                if auto_approve else
+                f"Account created for {name} ({user_id}). Your account is pending administrator approval before portal login is enabled."
+            ),
         })
 
     def _handle_auth_login(self, payload):
@@ -2478,16 +3162,35 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         for user in load_user_accounts():
             if user.get("email", "").lower() == email:
                 if verify_password(password, user.get("passwordSalt", ""), user.get("passwordHash", "")):
+                    st = str(user.get("status") or "Active").strip()
+                    st_low = st.lower()
+                    if st_low in ("suspended", "blocked", "disabled", "inactive", "rejected"):
+                        return self._send_json(403, {
+                            "ok": False,
+                            "error": f"Access denied. Your account ({email}) is currently '{st}' by the administrator. Please contact Trisys Express support.",
+                        })
+                    if st_low in ("pending", "pending approval"):
+                        return self._send_json(403, {
+                            "ok": False,
+                            "error": "Your account is awaiting administrator approval. Please wait for activation or contact Trisys Express support.",
+                        })
+                    perms = normalize_customer_permissions(user.get("permissions"))
                     public_user = {
                         "id": user.get("id", ""),
                         "name": user.get("name", ""),
                         "email": user.get("email", ""),
+                        "phone": user.get("phone", ""),
                         "accountType": user.get("accountType", "Customer"),
+                        "role": "customer",
+                        "status": st,
+                        "permissions": perms,
                         "createdAt": user.get("createdAt", ""),
                     }
+                    token = create_session_token(public_user["id"], public_user["email"], "customer")
                     return self._send_json(200, {
                         "ok": True,
                         "user": public_user,
+                        "token": token,
                         "message": f"Welcome back, {public_user['name']}!",
                     })
                 return self._send_json(401, {"ok": False, "error": "Incorrect password. Please try again."})
@@ -2496,20 +3199,31 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         for acc in load_business_accounts():
             if acc.get("email", "").lower() == email:
                 if verify_password(password, acc.get("passwordSalt", ""), acc.get("passwordHash", "")):
+                    st = str(acc.get("status") or "Pending").strip()
+                    if st.lower() in ("suspended", "blocked", "disabled", "inactive", "rejected"):
+                        return self._send_json(403, {
+                            "ok": False,
+                            "error": f"Access denied. Your business account ({email}) is currently '{st}' by the administrator. Please contact Trisys Express support.",
+                        })
                     public_acc = sanitize_account_for_public(acc)
+                    perms = normalize_customer_permissions(acc.get("permissions"))
                     public_user = {
                         "id": public_acc.get("referenceId", ""),
                         "name": public_acc.get("contactName") or public_acc.get("companyName") or email,
                         "companyName": public_acc.get("companyName", ""),
                         "email": public_acc.get("email", email),
                         "accountType": "Business",
-                        "status": public_acc.get("status", "Pending"),
+                        "role": "customer",
+                        "status": st,
+                        "permissions": perms,
                         "gstin": public_acc.get("gstin", ""),
                     }
+                    token = create_session_token(public_user["id"], public_user["email"], "customer")
                     return self._send_json(200, {
                         "ok": True,
                         "user": public_user,
                         "account": public_acc,
+                        "token": token,
                         "message": f"Signed in as {public_user['companyName']} ({public_user['id']}).",
                     })
                 return self._send_json(401, {"ok": False, "error": "Incorrect password. Please try again."})
@@ -2518,6 +3232,195 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             "ok": False,
             "error": "No account found for this email. Click Sign Up to create an account.",
         })
+
+    def _handle_admin_login(self, payload, now_iso):
+        email = str(payload.get("email") or "").strip().lower()
+        password = str(payload.get("password") or payload.get("passkey") or "").strip()
+
+        if not password:
+            return self._send_json(400, {"ok": False, "error": "Administrator password or passkey is required."})
+
+        store = load_admin_store()
+        # 1. Authenticate by Admin Email + Password against adminUsers
+        if email:
+            for adm in store.get("adminUsers", []):
+                if str(adm.get("email") or "").strip().lower() == email:
+                    if verify_password(password, adm.get("passwordSalt", ""), adm.get("passwordHash", "")):
+                        if str(adm.get("status") or "Active").lower() != "active":
+                            return self._send_json(403, {"ok": False, "error": "This administrator account has been deactivated by a Super Admin."})
+                        role = str(adm.get("role") or "admin").lower()
+                        perms = normalize_admin_permissions(adm.get("permissions"), role)
+                        admin_pub = {
+                            "id": adm.get("id", ""),
+                            "name": adm.get("name", "Admin"),
+                            "email": adm.get("email", email),
+                            "role": role,
+                            "status": adm.get("status", "Active"),
+                            "permissions": perms,
+                        }
+                        token = create_session_token(admin_pub["id"], admin_pub["email"], role)
+                        log_admin_activity(admin_pub, "admin_login", admin_pub["email"], f"Signed in as {role}")
+                        return self._send_json(200, {
+                            "ok": True,
+                            "admin": admin_pub,
+                            "token": token,
+                            "message": f"Signed in as {admin_pub['name']} ({role}).",
+                        })
+                    # Also allow master passkey if email matches an active admin
+                    if hmac.compare_digest(password, ADMIN_PASSCODE):
+                        if str(adm.get("status") or "Active").lower() != "active":
+                            return self._send_json(403, {"ok": False, "error": "This administrator account has been deactivated."})
+                        role = str(adm.get("role") or "admin").lower()
+                        perms = normalize_admin_permissions(adm.get("permissions"), role)
+                        admin_pub = {
+                            "id": adm.get("id", ""),
+                            "name": adm.get("name", "Admin"),
+                            "email": adm.get("email", email),
+                            "role": role,
+                            "status": adm.get("status", "Active"),
+                            "permissions": perms,
+                        }
+                        token = create_session_token(admin_pub["id"], admin_pub["email"], role)
+                        log_admin_activity(admin_pub, "admin_login", admin_pub["email"], f"Signed in via passkey as {role}")
+                        return self._send_json(200, {
+                            "ok": True,
+                            "admin": admin_pub,
+                            "token": token,
+                            "message": f"Signed in as {admin_pub['name']} ({role}).",
+                        })
+                    return self._send_json(401, {"ok": False, "error": "Invalid administrator password."})
+
+        # 2. Fallback: Master Passkey sign-in as Super Admin
+        if hmac.compare_digest(password, ADMIN_PASSCODE):
+            admin_pub = {
+                "id": "ADM-SUPER-01",
+                "name": "Super Administrator",
+                "email": "superadmin@trisysexpress.com",
+                "role": "super_admin",
+                "status": "Active",
+                "permissions": dict(SUPER_ADMIN_PERMISSIONS),
+            }
+            token = create_session_token(admin_pub["id"], admin_pub["email"], "super_admin")
+            log_admin_activity(admin_pub, "admin_login", admin_pub["email"], "Signed in via master passkey")
+            return self._send_json(200, {
+                "ok": True,
+                "admin": admin_pub,
+                "token": token,
+                "message": "Signed in as Super Administrator.",
+            })
+
+        return self._send_json(401, {"ok": False, "error": "Invalid administrator email or password."})
+
+    def _handle_customer_task_update(self, payload, now_iso):
+        cust, err_code, err_msg = self._get_authenticated_customer()
+        if not cust:
+            return self._send_json(err_code, {"ok": False, "error": err_msg})
+        perms = cust.get("permissions") or {}
+        if not perms.get("canSubmitWork", True):
+            return self._send_json(403, {"ok": False, "error": "Your administrator has disabled work submission for your account."})
+
+        task_id = str(payload.get("taskId") or "").strip().upper()
+        if not task_id:
+            return self._send_json(400, {"ok": False, "error": "Task ID is required."})
+
+        cust_email = str(cust.get("email") or "").strip().lower()
+        cust_id = str(cust.get("id") or cust.get("referenceId") or "").strip().upper()
+
+        tasks = load_work_assignments()
+        target_task = None
+        for t in tasks:
+            if str(t.get("id") or "").strip().upper() == task_id:
+                target_task = t
+                break
+
+        if not target_task:
+            return self._send_json(404, {"ok": False, "error": f"Task '{task_id}' not found."})
+
+        # Strict ownership verification: prevent accessing/modifying another customer's task
+        t_email = str(target_task.get("assignedToEmail") or "").strip().lower()
+        t_id = str(target_task.get("assignedToId") or "").strip().upper()
+        if not ((cust_email and t_email == cust_email) or (cust_id and t_id == cust_id)):
+            return self._send_json(403, {"ok": False, "error": "Forbidden. You can only update tasks assigned to your own account."})
+
+        if str(target_task.get("status") or "").lower() == "approved":
+            return self._send_json(400, {"ok": False, "error": "This task has already been approved by Admin and is locked."})
+
+        new_status = str(payload.get("status") or "").strip()
+        # Customers may only set In Progress or Submitted — never Approved/Rejected
+        if new_status and new_status not in ("In Progress", "Submitted"):
+            return self._send_json(403, {"ok": False, "error": "Customers can only set task status to 'In Progress' or 'Submitted'."})
+
+        try:
+            prog = int(payload.get("progressPct", target_task.get("progressPct", 0)))
+            prog = max(0, min(100, prog))
+        except (ValueError, TypeError):
+            prog = int(target_task.get("progressPct", 0))
+
+        sub_notes = str(payload.get("submissionNotes") or "").strip()
+        sub_url = str(payload.get("submissionUrl") or "").strip()
+
+        if new_status == "Submitted" and not sub_notes and not target_task.get("submissionNotes"):
+            return self._send_json(400, {"ok": False, "error": "Please enter completion notes or summary before submitting work."})
+
+        target_task["progressPct"] = 100 if new_status == "Submitted" else prog
+        if new_status:
+            target_task["status"] = new_status
+        elif prog > 0 and target_task.get("status") == "Assigned":
+            target_task["status"] = "In Progress"
+        if sub_notes:
+            target_task["submissionNotes"] = sub_notes
+        if "submissionUrl" in payload:
+            target_task["submissionUrl"] = sub_url
+        if new_status == "Submitted":
+            target_task["submittedAt"] = now_iso
+        target_task["updatedAt"] = now_iso
+        save_work_assignments(tasks)
+
+        log_admin_activity(
+            {"email": cust_email, "name": cust.get("name") or cust_email, "role": "customer"},
+            "task_submitted" if new_status == "Submitted" else "task_progress_updated",
+            task_id,
+            f"Status: {target_task['status']}, Progress: {target_task['progressPct']}%"
+        )
+        return self._send_json(200, {
+            "ok": True,
+            "task": target_task,
+            "message": f"Task {task_id} updated ({target_task['status']} — {target_task['progressPct']}%).",
+        })
+
+    def _handle_customer_profile_update(self, payload, now_iso):
+        cust, err_code, err_msg = self._get_authenticated_customer()
+        if not cust:
+            return self._send_json(err_code, {"ok": False, "error": err_msg})
+
+        # Explicitly reject attempts by a customer to escalate role or alter permissions/status
+        if any(k in payload for k in ("role", "permissions", "status")):
+            return self._send_json(403, {
+                "ok": False,
+                "error": "Forbidden. Customers cannot modify their own role, permissions, or account status.",
+            })
+
+        name = str(payload.get("name") or "").strip()
+        phone = str(payload.get("phone") or "").strip()
+        if name and len(name) < 2:
+            return self._send_json(400, {"ok": False, "error": "Full name must be at least 2 characters."})
+
+        cust_email = str(cust.get("email") or "").strip().lower()
+        users = load_user_accounts()
+        for u in users:
+            if str(u.get("email") or "").strip().lower() == cust_email:
+                if name:
+                    u["name"] = name
+                if "phone" in payload:
+                    u["phone"] = phone
+                u["updatedAt"] = now_iso
+                _save_json_list(USER_ACCOUNTS_FILE, users)
+                pub = sanitize_account_for_public(u)
+                pub["role"] = "customer"
+                pub["permissions"] = normalize_customer_permissions(u.get("permissions"))
+                return self._send_json(200, {"ok": True, "user": pub, "message": "Profile updated successfully."})
+
+        return self._send_json(404, {"ok": False, "error": "Customer profile not found."})
 
     def _handle_support_enquiry(self, payload, now_iso, short_id):
         customer_name = str(payload.get("customerName") or "").strip()
@@ -2558,6 +3461,7 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             "subject": subject,
             "message": message,
         }
+        auto_register_customer_profile(customer_name, email, phone, "Help Centre Support Ticket", "Support Desk", now_iso)
         save_support_enquiry(record)
         return self._send_json(200, {
             "ok": True,
@@ -2745,6 +3649,20 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             "notes": notes,
             "liveRateAvailable": True,
         }
+        store = load_admin_store()
+        if is_destination_country_blocked(dest_country, store):
+            return self._send_json(400, {
+                "ok": False,
+                "error": f"Shipping to {dest_country} is currently paused by the administrator.",
+            })
+        acc, _, allowed, reason = get_customer_access_status(email)
+        if acc and not allowed:
+            return self._send_json(403, {"ok": False, "error": reason})
+        customer_user_id = auto_register_customer_profile(
+            sender_name, email, phone, "Online Shipping Quote", f"{origin_country} ➔ {dest_country}", now_iso, store
+        )
+        if customer_user_id:
+            record["customerUserId"] = customer_user_id
         save_quote(record)
         return self._send_json(200, {
             "ok": True,
@@ -2849,10 +3767,25 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             "estimatedDelivery": "3–5 Business Days after pickup & export customs clearance",
             "events": [initial_event],
         }
+        store = load_admin_store()
+        if is_destination_country_blocked(dest_country, store):
+            return self._send_json(400, {
+                "ok": False,
+                "error": f"Doorstep pickup to {dest_country} is currently paused by the administrator.",
+            })
+        if sender_email:
+            acc, _, allowed, reason = get_customer_access_status(sender_email)
+            if acc and not allowed:
+                return self._send_json(403, {"ok": False, "error": reason})
+
+        customer_user_id = auto_register_customer_profile(
+            sender_name, sender_email, sender_phone, "Doorstep Pickup Booking", f"{origin_country} ➔ {dest_country}", now_iso, store
+        )
+        if customer_user_id:
+            record["customerUserId"] = customer_user_id
         save_pickup(record)
 
         # Automatic Registration into Admin Shipments if configured in settings
-        store = load_admin_store()
         sync_cfg = store.get("settings", {}).get("customerSync", {})
         if sync_cfg.get("autoRegisterShipments", True):
             zone_label, service_tiers = calculate_corridor_service_tiers(dest_country, pkg_type, chargeable_kg)
@@ -2869,6 +3802,7 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 "createdAt": now_iso,
                 "updatedAt": now_iso,
                 "customer": sender_name,
+                "customerUserId": customer_user_id or "",
                 "email": sender_email,
                 "phone": sender_phone,
                 "fromCode": from_code,
@@ -3071,10 +4005,11 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         return self._send_json(404, {"ok": False, "error": f"Submission '{ref_id}' not found."})
 
     def _handle_admin_action(self, payload, now_iso, short_id):
-        if not self._is_admin_authorized():
+        actor = self._get_admin_actor()
+        if not actor:
             return self._send_json(401, {
                 "ok": False,
-                "error": "Unauthorized. Valid administrator passcode (X-Admin-Key) is required.",
+                "error": "Unauthorized. Valid administrator login or passcode (X-Admin-Key) is required.",
             })
 
         action = str(payload.get("action") or "").strip()
@@ -3099,13 +4034,72 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not customer:
                 return self._send_json(400, {"ok": False, "error": "Customer name is required."})
 
+            email_lower = email.lower()
+            customer_account = None
+            customer_user_id = ""
+            if email_lower and is_valid_email(email_lower):
+                for u in load_user_accounts():
+                    if u.get("email", "").lower() == email_lower:
+                        customer_user_id = u.get("id", "")
+                        customer_account = {
+                            "id": customer_user_id,
+                            "name": u.get("name", customer),
+                            "email": email_lower,
+                            "phone": u.get("phone", phone),
+                            "accountType": u.get("accountType", "Customer"),
+                            "isNew": False,
+                        }
+                        break
+                if not customer_account:
+                    for b in load_business_accounts():
+                        if b.get("email", "").lower() == email_lower:
+                            customer_user_id = b.get("referenceId", "")
+                            customer_account = {
+                                "id": customer_user_id,
+                                "name": b.get("contactName") or b.get("companyName", customer),
+                                "email": email_lower,
+                                "phone": b.get("phone", phone),
+                                "accountType": "Business",
+                                "isNew": False,
+                            }
+                            break
+                if not customer_account:
+                    custom_pw = str(payload.get("customerPassword") or "").strip()
+                    phone_digits = re.sub(r"\D+", "", phone)
+                    temp_password = custom_pw if len(custom_pw) >= 6 else (
+                        f"Trisys@{phone_digits[-4:]}" if len(phone_digits) >= 4 else "Trisys@2026"
+                    )
+                    salt_hex, hash_hex = hash_password(temp_password)
+                    customer_user_id = f"TRISYS-USR-{uuid.uuid4().hex[:6].upper()}"
+                    new_user = {
+                        "id": customer_user_id,
+                        "name": customer,
+                        "email": email_lower,
+                        "phone": phone,
+                        "accountType": "Customer",
+                        "passwordSalt": salt_hex,
+                        "passwordHash": hash_hex,
+                        "createdAt": now_iso,
+                    }
+                    save_user_account(new_user)
+                    customer_account = {
+                        "id": customer_user_id,
+                        "name": customer,
+                        "email": email_lower,
+                        "phone": phone,
+                        "accountType": "Customer",
+                        "isNew": True,
+                        "tempPassword": temp_password,
+                    }
+
             new_shp = {
                 "trackingNo": trk,
                 "date": datetime.datetime.now().strftime("%d %b %Y"),
                 "createdAt": now_iso,
                 "updatedAt": now_iso,
                 "customer": customer,
-                "email": email,
+                "customerUserId": customer_user_id,
+                "email": email_lower or email,
                 "phone": phone,
                 "fromCode": from_code,
                 "fromCountry": from_country,
@@ -3131,7 +4125,13 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             }
             store["shipments"].insert(0, new_shp)
             save_admin_store(store)
-            return self._send_json(200, {"ok": True, "shipment": new_shp, "store": store})
+            return self._send_json(200, {
+                "ok": True,
+                "shipment": new_shp,
+                "customerAccount": customer_account,
+                "userAccounts": [sanitize_account_for_public(u) for u in load_user_accounts()],
+                "store": store,
+            })
 
         if action == "update_shipment":
             trk = str(payload.get("trackingNo") or "").strip().upper()
@@ -3232,7 +4232,9 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 PACKAGE_RULES[pkg_key]["volumetricDivisor"] = div_v
             if note:
                 PACKAGE_RULES[pkg_key]["ruleNote"] = note
-            return self._send_json(200, {"ok": True, "packageRules": PACKAGE_RULES})
+            store["packageRules"] = json.loads(json.dumps(PACKAGE_RULES))
+            save_admin_store(store)
+            return self._send_json(200, {"ok": True, "packageRules": PACKAGE_RULES, "store": store})
 
         if action == "save_additional_charge":
             chg_id = str(payload.get("id") or f"CHG-{short_id[:4]}").strip().upper()
@@ -3565,13 +4567,380 @@ class CleanRouteHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return self._send_json(200, {"ok": True, "store": store})
 
         if action == "save_settings":
+            if not self._require_admin_permission(actor, "canManageSettings"):
+                return
             section = str(payload.get("section") or "general").strip()
             values = payload.get("values")
             if isinstance(values, dict):
                 store.setdefault("settings", {})[section] = values
                 save_admin_store(store)
-                return self._send_json(200, {"ok": True, "store": store})
+                log_admin_activity(actor, "settings_updated", section, f"Updated '{section}' settings")
+                return self._send_json(200, {"ok": True, "store": store, "auditLogs": load_audit_logs()[:100]})
             return self._send_json(400, {"ok": False, "error": "Invalid settings payload."})
+
+        if action == "update_customer_access":
+            if not self._require_admin_permission(actor, "canManageCustomers"):
+                return
+            email = str(payload.get("email") or "").strip().lower()
+            user_id = str(payload.get("id") or "").strip()
+            new_status = str(payload.get("status") or "").strip()
+            name = str(payload.get("name") or "").strip()
+            phone = str(payload.get("phone") or "").strip()
+            admin_notes = str(payload.get("adminNotes") or "").strip()
+            incoming_perms = payload.get("permissions")
+
+            valid_statuses = ("Active", "Inactive", "Pending", "Suspended", "Blocked", "Approved", "Rejected")
+            if new_status and new_status not in valid_statuses:
+                return self._send_json(400, {"ok": False, "error": f"Invalid customer status '{new_status}'."})
+            if not email and not user_id:
+                return self._send_json(400, {"ok": False, "error": "Customer email or ID is required."})
+
+            updated_rec = None
+            users = load_user_accounts()
+            for u in users:
+                if (email and str(u.get("email") or "").lower() == email) or (user_id and str(u.get("id") or "").upper() == user_id.upper()):
+                    if new_status:
+                        u["status"] = new_status
+                    if name:
+                        u["name"] = name
+                    if "phone" in payload:
+                        u["phone"] = phone
+                    if "adminNotes" in payload:
+                        u["adminNotes"] = admin_notes
+                    if isinstance(incoming_perms, dict):
+                        u["permissions"] = normalize_customer_permissions(incoming_perms)
+                    elif not isinstance(u.get("permissions"), dict):
+                        u["permissions"] = dict(DEFAULT_CUSTOMER_PERMISSIONS)
+                    u["role"] = "customer"
+                    u["updatedAt"] = now_iso
+                    updated_rec = sanitize_account_for_public(u)
+                    _save_json_list(USER_ACCOUNTS_FILE, users)
+                    break
+
+            if not updated_rec:
+                biz_accounts = load_business_accounts()
+                for b in biz_accounts:
+                    if (email and str(b.get("email") or "").lower() == email) or (user_id and str(b.get("referenceId") or "").upper() == user_id.upper()):
+                        if new_status:
+                            b["status"] = new_status
+                        if name:
+                            b["contactName"] = name
+                        if "phone" in payload:
+                            b["phone"] = phone
+                        if "adminNotes" in payload:
+                            b["adminNotes"] = admin_notes
+                        if isinstance(incoming_perms, dict):
+                            b["permissions"] = normalize_customer_permissions(incoming_perms)
+                        b["updatedAt"] = now_iso
+                        updated_rec = sanitize_account_for_public(b)
+                        _save_json_list(BUSINESS_ACCOUNTS_FILE, biz_accounts)
+                        break
+
+            # If this customer came from a pickup/quote/shipment without a portal login yet, create a managed profile so Admin can control their access
+            if not updated_rec and email and is_valid_email(email):
+                phone_digits = re.sub(r"\D+", "", phone)
+                temp_pw = f"Trisys@{phone_digits[-4:]}" if len(phone_digits) >= 4 else "Trisys@2026"
+                salt_hex, hash_hex = hash_password(temp_pw)
+                new_id = f"TRISYS-USR-{short_id}"
+                new_user = {
+                    "id": new_id,
+                    "name": name or email.split("@")[0],
+                    "email": email,
+                    "phone": phone,
+                    "accountType": "Customer",
+                    "role": "customer",
+                    "status": new_status or "Active",
+                    "permissions": normalize_customer_permissions(incoming_perms),
+                    "source": "Admin Access Control",
+                    "adminNotes": admin_notes,
+                    "passwordSalt": salt_hex,
+                    "passwordHash": hash_hex,
+                    "createdAt": now_iso,
+                    "updatedAt": now_iso,
+                }
+                users.append(new_user)
+                _save_json_list(USER_ACCOUNTS_FILE, users)
+                updated_rec = sanitize_account_for_public(new_user)
+
+            if not updated_rec:
+                return self._send_json(404, {"ok": False, "error": "Customer account not found."})
+
+            log_admin_activity(
+                actor,
+                "customer_updated",
+                updated_rec.get("email") or updated_rec.get("id") or user_id,
+                f"Status: {updated_rec.get('status', 'Active')}" + (" | Permissions updated" if isinstance(incoming_perms, dict) else "")
+            )
+            return self._send_json(200, {
+                "ok": True,
+                "customer": updated_rec,
+                "userAccounts": [sanitize_account_for_public(u) for u in load_user_accounts()],
+                "businessAccounts": [sanitize_account_for_public(b) for b in load_business_accounts()],
+                "auditLogs": load_audit_logs()[:100],
+            })
+
+        if action == "delete_customer_account":
+            if not self._require_admin_permission(actor, "canManageCustomers"):
+                return
+            email = str(payload.get("email") or "").strip().lower()
+            user_id = str(payload.get("id") or "").strip()
+            if not email and not user_id:
+                return self._send_json(400, {"ok": False, "error": "Customer email or ID is required."})
+
+            removed = False
+            users = load_user_accounts()
+            new_users = [
+                u for u in users
+                if not ((email and str(u.get("email") or "").lower() == email) or (user_id and str(u.get("id") or "").upper() == user_id.upper()))
+            ]
+            if len(new_users) != len(users):
+                _save_json_list(USER_ACCOUNTS_FILE, new_users)
+                removed = True
+
+            biz_accounts = load_business_accounts()
+            new_biz = [
+                b for b in biz_accounts
+                if not ((email and str(b.get("email") or "").lower() == email) or (user_id and str(b.get("referenceId") or "").upper() == user_id.upper()))
+            ]
+            if len(new_biz) != len(biz_accounts):
+                _save_json_list(BUSINESS_ACCOUNTS_FILE, new_biz)
+                removed = True
+
+            if not removed:
+                return self._send_json(404, {"ok": False, "error": "Customer account not found."})
+
+            log_admin_activity(actor, "customer_deleted", email or user_id, "Removed customer portal account")
+            return self._send_json(200, {
+                "ok": True,
+                "userAccounts": [sanitize_account_for_public(u) for u in load_user_accounts()],
+                "businessAccounts": [sanitize_account_for_public(b) for b in load_business_accounts()],
+                "auditLogs": load_audit_logs()[:100],
+            })
+
+        if action == "create_work_assignment":
+            if not self._require_admin_permission(actor, "canAssignTasks"):
+                return
+            title = str(payload.get("title") or "").strip()
+            description = str(payload.get("description") or "").strip()
+            assigned_email = str(payload.get("assignedToEmail") or "").strip().lower()
+            assigned_id = str(payload.get("assignedToId") or "").strip()
+            priority = str(payload.get("priority") or "Medium").strip()
+            start_date = str(payload.get("startDate") or datetime.datetime.now().strftime("%Y-%m-%d")).strip()
+            deadline = str(payload.get("deadline") or "").strip()
+
+            if len(title) < 3:
+                return self._send_json(400, {"ok": False, "error": "Task title must be at least 3 characters."})
+            if not assigned_email and not assigned_id:
+                return self._send_json(400, {"ok": False, "error": "Please select a customer to assign this task to."})
+            if priority not in ("Low", "Medium", "High", "Urgent"):
+                priority = "Medium"
+            if not deadline:
+                return self._send_json(400, {"ok": False, "error": "Please set a task deadline."})
+
+            # Resolve customer account
+            target_cust = None
+            for u in load_user_accounts():
+                if (assigned_email and str(u.get("email") or "").lower() == assigned_email) or (assigned_id and str(u.get("id") or "").upper() == assigned_id.upper()):
+                    target_cust = {"id": u.get("id", ""), "email": u.get("email", ""), "name": u.get("name", "")}
+                    break
+            if not target_cust:
+                for b in load_business_accounts():
+                    if (assigned_email and str(b.get("email") or "").lower() == assigned_email) or (assigned_id and str(b.get("referenceId") or "").upper() == assigned_id.upper()):
+                        target_cust = {"id": b.get("referenceId", ""), "email": b.get("email", ""), "name": b.get("contactName") or b.get("companyName", "")}
+                        break
+            if not target_cust:
+                return self._send_json(404, {"ok": False, "error": "Assigned customer account not found."})
+
+            task_id = f"TASK-{short_id}"
+            task = {
+                "id": task_id,
+                "title": title,
+                "description": description,
+                "assignedToId": target_cust["id"],
+                "assignedToEmail": target_cust["email"].lower(),
+                "assignedToName": target_cust["name"] or target_cust["email"],
+                "priority": priority,
+                "startDate": start_date,
+                "deadline": deadline,
+                "status": "Assigned",
+                "progressPct": 0,
+                "submissionNotes": "",
+                "submissionUrl": "",
+                "submittedAt": "",
+                "adminFeedback": "",
+                "reviewedBy": "",
+                "reviewedAt": "",
+                "createdBy": actor.get("email", "admin"),
+                "createdAt": now_iso,
+                "updatedAt": now_iso,
+            }
+            tasks = load_work_assignments()
+            tasks.insert(0, task)
+            save_work_assignments(tasks)
+            log_admin_activity(actor, "task_created", task_id, f"Assigned '{title}' ({priority}) to {target_cust['email']} (due {deadline})")
+            return self._send_json(200, {
+                "ok": True,
+                "task": task,
+                "workAssignments": tasks,
+                "auditLogs": load_audit_logs()[:100],
+            })
+
+        if action == "update_work_assignment":
+            if not self._require_admin_permission(actor, "canAssignTasks"):
+                return
+            task_id = str(payload.get("id") or payload.get("taskId") or "").strip().upper()
+            tasks = load_work_assignments()
+            target = next((t for t in tasks if str(t.get("id") or "").upper() == task_id), None)
+            if not target:
+                return self._send_json(404, {"ok": False, "error": f"Task '{task_id}' not found."})
+
+            for field in ("title", "description", "priority", "startDate", "deadline", "status", "adminFeedback"):
+                if field in payload and payload[field] is not None:
+                    val = str(payload[field]).strip()
+                    if val or field in ("description", "adminFeedback"):
+                        target[field] = val
+            if "assignedToEmail" in payload and payload["assignedToEmail"]:
+                new_em = str(payload["assignedToEmail"]).strip().lower()
+                for u in load_user_accounts():
+                    if str(u.get("email") or "").lower() == new_em:
+                        target["assignedToEmail"] = new_em
+                        target["assignedToId"] = u.get("id", "")
+                        target["assignedToName"] = u.get("name", new_em)
+                        break
+            target["updatedAt"] = now_iso
+            save_work_assignments(tasks)
+            log_admin_activity(actor, "task_updated", task_id, f"Updated '{target['title']}' (status: {target['status']})")
+            return self._send_json(200, {
+                "ok": True,
+                "task": target,
+                "workAssignments": tasks,
+                "auditLogs": load_audit_logs()[:100],
+            })
+
+        if action == "review_work_submission":
+            if not self._require_admin_permission(actor, "canReviewSubmissions"):
+                return
+            task_id = str(payload.get("id") or payload.get("taskId") or "").strip().upper()
+            decision = str(payload.get("decision") or "").strip()
+            feedback = str(payload.get("adminFeedback") or "").strip()
+            if decision not in ("Approved", "Rejected"):
+                return self._send_json(400, {"ok": False, "error": "Decision must be 'Approved' or 'Rejected'."})
+            tasks = load_work_assignments()
+            target = next((t for t in tasks if str(t.get("id") or "").upper() == task_id), None)
+            if not target:
+                return self._send_json(404, {"ok": False, "error": f"Task '{task_id}' not found."})
+
+            target["status"] = decision
+            if decision == "Approved":
+                target["progressPct"] = 100
+            target["adminFeedback"] = feedback or (f"Submission {decision.lower()} by {actor.get('name', 'Admin')}.")
+            target["reviewedBy"] = actor.get("email", "admin")
+            target["reviewedAt"] = now_iso
+            target["updatedAt"] = now_iso
+            save_work_assignments(tasks)
+            log_admin_activity(actor, f"task_{decision.lower()}", task_id, f"{decision} submission from {target.get('assignedToEmail')} — {target['adminFeedback']}")
+            return self._send_json(200, {
+                "ok": True,
+                "task": target,
+                "workAssignments": tasks,
+                "auditLogs": load_audit_logs()[:100],
+            })
+
+        if action == "delete_work_assignment":
+            if not self._require_admin_permission(actor, "canAssignTasks"):
+                return
+            task_id = str(payload.get("id") or payload.get("taskId") or "").strip().upper()
+            tasks = load_work_assignments()
+            new_tasks = [t for t in tasks if str(t.get("id") or "").upper() != task_id]
+            if len(new_tasks) == len(tasks):
+                return self._send_json(404, {"ok": False, "error": f"Task '{task_id}' not found."})
+            save_work_assignments(new_tasks)
+            log_admin_activity(actor, "task_deleted", task_id, "Deleted work assignment")
+            return self._send_json(200, {
+                "ok": True,
+                "workAssignments": new_tasks,
+                "auditLogs": load_audit_logs()[:100],
+            })
+
+        if action == "save_admin_user":
+            if not self._require_admin_permission(actor, "super_admin_only"):
+                return
+            adm_id = str(payload.get("id") or "").strip()
+            name = str(payload.get("name") or "").strip()
+            email = str(payload.get("email") or "").strip().lower()
+            role = str(payload.get("role") or "admin").strip().lower()
+            status = str(payload.get("status") or "Active").strip()
+            password = str(payload.get("password") or "")
+            perms = payload.get("permissions")
+
+            if not name or not is_valid_email(email):
+                return self._send_json(400, {"ok": False, "error": "Admin name and valid email are required."})
+            if role not in ("admin", "super_admin"):
+                return self._send_json(400, {"ok": False, "error": "Role must be 'admin' or 'super_admin'."})
+            if status not in ("Active", "Inactive"):
+                status = "Active"
+
+            admins = store.setdefault("adminUsers", [])
+            existing = next((a for a in admins if (adm_id and a.get("id") == adm_id) or str(a.get("email") or "").lower() == email), None)
+            if existing:
+                existing["name"] = name
+                existing["email"] = email
+                existing["role"] = role
+                existing["status"] = status
+                existing["permissions"] = normalize_admin_permissions(perms, role)
+                if password and len(password) >= 6:
+                    s_hex, h_hex = hash_password(password)
+                    existing["passwordSalt"] = s_hex
+                    existing["passwordHash"] = h_hex
+                existing["updatedAt"] = now_iso
+                log_admin_activity(actor, "admin_updated", email, f"Role: {role}, Status: {status}")
+            else:
+                if len(password) < 6:
+                    return self._send_json(400, {"ok": False, "error": "A password of at least 6 characters is required for new admin accounts."})
+                s_hex, h_hex = hash_password(password)
+                new_adm = {
+                    "id": f"ADM-{short_id}",
+                    "name": name,
+                    "email": email,
+                    "role": role,
+                    "status": status,
+                    "permissions": normalize_admin_permissions(perms, role),
+                    "passwordSalt": s_hex,
+                    "passwordHash": h_hex,
+                    "createdAt": now_iso,
+                    "updatedAt": now_iso,
+                }
+                admins.append(new_adm)
+                log_admin_activity(actor, "admin_created", email, f"Created {role} account")
+            save_admin_store(store)
+            safe_admins = [sanitize_account_for_public(a) for a in admins]
+            return self._send_json(200, {
+                "ok": True,
+                "adminUsers": safe_admins,
+                "auditLogs": load_audit_logs()[:100],
+            })
+
+        if action == "delete_admin_user":
+            if not self._require_admin_permission(actor, "super_admin_only"):
+                return
+            adm_id = str(payload.get("id") or "").strip()
+            email = str(payload.get("email") or "").strip().lower()
+            admins = store.get("adminUsers", [])
+            target = next((a for a in admins if (adm_id and a.get("id") == adm_id) or (email and str(a.get("email") or "").lower() == email)), None)
+            if not target:
+                return self._send_json(404, {"ok": False, "error": "Admin account not found."})
+            if str(target.get("email") or "").lower() == str(actor.get("email") or "").lower():
+                return self._send_json(400, {"ok": False, "error": "You cannot delete your own active administrator account."})
+            if target.get("role") == "super_admin" and sum(1 for a in admins if a.get("role") == "super_admin") <= 1:
+                return self._send_json(400, {"ok": False, "error": "Cannot delete the last Super Admin account."})
+            store["adminUsers"] = [a for a in admins if a is not target]
+            save_admin_store(store)
+            log_admin_activity(actor, "admin_deleted", target.get("email", adm_id), f"Removed {target.get('role')} account")
+            return self._send_json(200, {
+                "ok": True,
+                "adminUsers": [sanitize_account_for_public(a) for a in store["adminUsers"]],
+                "auditLogs": load_audit_logs()[:100],
+            })
 
         return self._send_json(400, {"ok": False, "error": f"Unknown admin action '{action}'."})
 

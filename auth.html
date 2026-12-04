@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=42">
+  <link rel="stylesheet" href="/styles.css?v=43">
 </head>
 <body data-page="auth">
 
@@ -48,7 +48,78 @@
 
   <main class="main-wrapper" id="authMain">
     <section class="auth-page-shell" aria-label="Account Authentication">
-      <div class="auth-page-card">
+      <!-- Signed-In Customer Portal Dashboard (Full-Width) -->
+      <div id="customerPortalDashboard" class="customer-portal-dashboard" hidden>
+        <div class="cp-header-card">
+          <div class="cp-header-left">
+            <div class="auth-signedin-avatar cp-avatar" id="cpAccountAvatar">U</div>
+            <div class="cp-header-info">
+              <span class="cp-kicker">Customer Portal &amp; Live Shipments</span>
+              <h1 id="cpAccountName">Welcome back</h1>
+              <p class="cp-login-id" id="cpAccountEmail"></p>
+              <div class="auth-signedin-meta cp-meta-row" id="cpAccountMeta"></div>
+            </div>
+          </div>
+          <div class="cp-header-actions">
+            <a href="/quote" class="btn btn-primary">+ Get a Quote</a>
+            <a href="/track" class="btn btn-outline">Track AWB</a>
+            <a href="/schedule-pickup" class="btn btn-outline">Schedule Pickup</a>
+            <button type="button" class="btn btn-outline" id="cpLogoutBtn">Log Out</button>
+          </div>
+        </div>
+
+        <div class="cp-kpi-grid" id="cpKpiGrid">
+          <div class="cp-kpi-card">
+            <span class="cp-kpi-label">Total Shipments</span>
+            <strong class="cp-kpi-value" id="cpKpiTotal">0</strong>
+          </div>
+          <div class="cp-kpi-card">
+            <span class="cp-kpi-label">In Transit</span>
+            <strong class="cp-kpi-value cp-kpi-blue" id="cpKpiTransit">0</strong>
+          </div>
+          <div class="cp-kpi-card">
+            <span class="cp-kpi-label">Booked / Pending</span>
+            <strong class="cp-kpi-value cp-kpi-amber" id="cpKpiPending">0</strong>
+          </div>
+          <div class="cp-kpi-card">
+            <span class="cp-kpi-label">Delivered</span>
+            <strong class="cp-kpi-value cp-kpi-green" id="cpKpiDelivered">0</strong>
+          </div>
+        </div>
+
+        <div class="cp-shipments-card" id="cpTasksSection" style="margin-bottom:24px;">
+          <div class="cp-shipments-header">
+            <div>
+              <h2>My Assigned Work &amp; Tasks</h2>
+              <p>Tasks assigned exclusively to your account by Trisys Express Admin. Update progress, submit completed work, and view admin feedback here.</p>
+            </div>
+            <div class="cp-shipments-controls">
+              <button type="button" class="btn btn-outline" id="cpRefreshTasksBtn">Refresh Tasks</button>
+            </div>
+          </div>
+          <div id="cpTasksList" class="cp-shipments-list">
+            <p class="cp-loading-msg">Loading your assigned tasks...</p>
+          </div>
+        </div>
+
+        <div class="cp-shipments-card">
+          <div class="cp-shipments-header">
+            <div>
+              <h2>My Shipments &amp; Tracking Details</h2>
+              <p>All shipments booked under your login ID appear here automatically with live scan updates.</p>
+            </div>
+            <div class="cp-shipments-controls">
+              <input type="search" id="cpShipmentSearch" class="standard-input cp-search-input" placeholder="Search AWB, destination, status...">
+              <button type="button" class="btn btn-outline" id="cpRefreshShipmentsBtn">Refresh</button>
+            </div>
+          </div>
+          <div id="cpShipmentsList" class="cp-shipments-list">
+            <p class="cp-loading-msg">Loading your shipments...</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-page-card" id="authPageCard">
 
         <!-- Left Brand Info Column -->
         <aside class="auth-brand-panel">
@@ -216,6 +287,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/script.js?v=25"></script>
+  <script src="/script.js?v=30"></script>
 </body>
 </html>

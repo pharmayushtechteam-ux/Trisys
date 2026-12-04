@@ -1,0 +1,112 @@
+[
+  {
+    "id": "LOG-335959",
+    "timestamp": "2026-12-04T09:00:57.650475+00:00",
+    "actorEmail": "superadmin@trisysexpress.com",
+    "actorName": "Super Administrator",
+    "actorRole": "super_admin",
+    "action": "customer_deleted",
+    "target": "cust_b_rbac@example.com",
+    "details": "Removed customer portal account"
+  },
+  {
+    "id": "LOG-F4840A",
+    "timestamp": "2026-12-04T09:00:57.629545+00:00",
+    "actorEmail": "superadmin@trisysexpress.com",
+    "actorName": "Super Administrator",
+    "actorRole": "super_admin",
+    "action": "customer_deleted",
+    "target": "cust_a_rbac@example.com",
+    "details": "Removed customer portal account"
+  },
+  {
+    "id": "LOG-CFE792",
+    "timestamp": "2026-12-04T09:00:57.595911+00:00",
+    "actorEmail": "superadmin@trisysexpress.com",
+    "actorName": "Super Administrator",
+    "actorRole": "super_admin",
+    "action": "task_deleted",
+    "target": "TASK-8F7705",
+    "details": "Deleted work assignment"
+  },
+  {
+    "id": "LOG-55BBF0",
+    "timestamp": "2026-12-04T09:00:57.455132+00:00",
+    "actorEmail": "admin@trisys.in",
+    "actorName": "Operations Admin",
+    "actorRole": "admin",
+    "action": "customer_updated",
+    "target": "cust_a_rbac@example.com",
+    "details": "Status: Inactive"
+  },
+  {
+    "id": "LOG-98C226",
+    "timestamp": "2026-12-04T09:00:57.433298+00:00",
+    "actorEmail": "admin@trisys.in",
+    "actorName": "Operations Admin",
+    "actorRole": "admin",
+    "action": "customer_updated",
+    "target": "cust_a_rbac@example.com",
+    "details": "Status: Active | Permissions updated"
+  },
+  {
+    "id": "LOG-180E6C",
+    "timestamp": "2026-12-04T09:00:57.412165+00:00",
+    "actorEmail": "admin@trisys.in",
+    "actorName": "Operations Admin",
+    "actorRole": "admin",
+    "action": "task_approved",
+    "target": "TASK-8F7705",
+    "details": "Approved submission from cust_a_rbac@example.com — Verified and approved for export."
+  },
+  {
+    "id": "LOG-D58C6E",
+    "timestamp": "2026-12-04T09:00:57.397728+00:00",
+    "actorEmail": "cust_a_rbac@example.com",
+    "actorName": "Customer Alpha",
+    "actorRole": "customer",
+    "action": "task_submitted",
+    "target": "TASK-8F7705",
+    "details": "Status: Submitted, Progress: 100%"
+  },
+  {
+    "id": "LOG-2789FF",
+    "timestamp": "2026-12-04T09:00:57.378667+00:00",
+    "actorEmail": "cust_a_rbac@example.com",
+    "actorName": "Customer Alpha",
+    "actorRole": "customer",
+    "action": "task_progress_updated",
+    "target": "TASK-8F7705",
+    "details": "Status: In Progress, Progress: 60%"
+  },
+  {
+    "id": "LOG-17D430",
+    "timestamp": "2026-12-04T09:00:57.312519+00:00",
+    "actorEmail": "admin@trisys.in",
+    "actorName": "Operations Admin",
+    "actorRole": "admin",
+    "action": "task_created",
+    "target": "TASK-8F7705",
+    "details": "Assigned 'Submit Commercial Invoice & KYC' (High) to cust_a_rbac@example.com (due 2026-12-10)"
+  },
+  {
+    "id": "LOG-54DBE8",
+    "timestamp": "2026-12-04T09:00:57.062557+00:00",
+    "actorEmail": "admin@trisys.in",
+    "actorName": "Operations Admin",
+    "actorRole": "admin",
+    "action": "admin_login",
+    "target": "admin@trisys.in",
+    "details": "Signed in as admin"
+  },
+  {
+    "id": "LOG-6D8382",
+    "timestamp": "2026-12-04T09:00:56.956905+00:00",
+    "actorEmail": "superadmin@trisysexpress.com",
+    "actorName": "Super Administrator",
+    "actorRole": "super_admin",
+    "action": "admin_login",
+    "target": "superadmin@trisysexpress.com",
+    "details": "Signed in as super_admin"
+  }
+]
